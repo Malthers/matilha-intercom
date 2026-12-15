@@ -6,6 +6,21 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 1.0.0 — 15/12/2026
+
+Primeira versão pronta para uso, com a identidade visual definitiva:
+
+- Logo oficial: lobo geométrico laranja de frente com ondas de som
+  verde-limão, fundo transparente e sem moldura, no ícone do aplicativo
+  e no topo das telas.
+- Tela inicial refeita: linguagem natural, botões de líder/lobo com a
+  explicação dentro, exemplo de apelido genérico ("Ex.: Pedro").
+- Botão **Apoie** na tela inicial, abrindo o GitHub do projeto
+  (github.com/Malthers) e o LivePix (livepix.gg/malthers).
+- Telas de líder, lobo, conversa e ajuda com o mesmo visual.
+- Nenhuma mudança no funcionamento aprovado nos testes (voz, distância,
+  música, reconexão e fone Bluetooth).
+
 ## 0.1.1 — 15/12/2026
 
 Correção do fone Bluetooth, a partir do primeiro teste em celulares reais

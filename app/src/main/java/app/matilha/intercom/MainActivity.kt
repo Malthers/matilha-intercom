@@ -7,6 +7,7 @@ package app.matilha.intercom
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -18,12 +19,17 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -126,50 +132,123 @@ class MainActivity : Activity() {
 
     private fun buildHome(): LinearLayout {
         val root = column()
-        root.addView(title("🐺 Matilha Intercom", 34f))
-        root.addView(subtitle("Ninguém fica pra trás."))
+
+        // Cabeçalho: logo nova (fundo transparente, encostada no fundo da
+        // tela, sem moldura) ao lado do nome.
+        val header = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(logoView(widthDp = 104))
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginStart = dp(14) }
+        }
+        titles.addView(title("Matilha", 36f))
+        titles.addView(title("Intercom", 36f))
+        header.addView(titles)
+        root.addView(header)
+
+        root.addView(TextView(this).apply {
+            text = "Ninguém fica pra trás."
+            textSize = 20f
+            setTextColor(COLOR_LIME)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+            setPadding(0, dp(14), 0, dp(2))
+        })
+        // Sublinhado meio tortinho, desenhado à mão.
+        root.addView(View(this).apply {
+            background = rounded(COLOR_ACCENT, dp(3))
+            rotation = -1.2f
+            layoutParams = LinearLayout.LayoutParams(dp(190), dp(4)).apply {
+                bottomMargin = dp(14)
+            }
+        })
         root.addView(
             body(
-                "Intercomunicador de voz em grupo para até 6 pessoas, pelo Wi-Fi " +
-                    "do hotspot de um celular. Sem internet, sem chip, sem conta."
+                "Conversa com a turma pelo Wi-Fi de um celular só. " +
+                    "Sem internet no meio do caminho."
             )
         )
 
-        root.addView(label("Seu nome ou apelido"))
-        val nicknameField = textField("Ex.: Albert", settings.nickname)
+        root.addView(label("Como a turma vai te chamar?"))
+        val nicknameField = textField("Ex.: Pedro", settings.nickname)
         root.addView(nicknameField)
 
-        root.addView(bigButton("Sou o líder da matilha", accent = true) {
-            if (saveNickname(nicknameField)) showScreen(Screen.LEADER_SETUP)
-        })
         root.addView(
-            body(
-                "O líder liga o hotspot do celular dele e aceita quem entra. " +
-                    "É o celular principal do grupo."
-            )
+            actionButton(
+                "Sou o líder da matilha",
+                "Ligo o hotspot e aceito quem entra.",
+                accent = true
+            ) {
+                if (saveNickname(nicknameField)) showScreen(Screen.LEADER_SETUP)
+            }
         )
-        root.addView(bigButton("Sou um lobo", accent = false) {
-            if (saveNickname(nicknameField)) showScreen(Screen.WOLF_SETUP)
-        })
         root.addView(
-            body("O lobo entra no Wi-Fi do líder e aguarda ser aceito na matilha.")
+            actionButton(
+                "Sou um lobo",
+                "Entro no Wi-Fi do líder e aguardo ser aceito.",
+                accent = false
+            ) {
+                if (saveNickname(nicknameField)) showScreen(Screen.WOLF_SETUP)
+            }
         )
-        root.addView(bigButton("Ajuda", accent = false) {
+
+        val footer = row().apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(18) }
+        }
+        footer.addView(footerButton("Ajuda", accent = false) {
             helpReturn = Screen.HOME
             showScreen(Screen.HELP)
         })
+        footer.addView(footerButton("♥  Apoie", accent = true) { showSupport() })
+        root.addView(footer)
         root.addView(
-            small(
-                "Projeto open source. Nada é gravado, nada sai do grupo: " +
-                    "a voz anda só entre os celulares da matilha."
-            )
+            small("Gratuito e open source · até 6 pessoas\n© 2026 Malthers").apply {
+                gravity = Gravity.CENTER
+            }
         )
         return root
     }
 
+    /** Janelinha do Apoie: GitHub e LivePix do projeto. */
+    private fun showSupport() {
+        val content = column().apply {
+            setPadding(dp(22), dp(20), dp(22), dp(10))
+            addView(title("♥ Apoie o projeto", 24f))
+            addView(
+                body(
+                    "O Matilha Intercom é gratuito e open source, feito para " +
+                        "a turma conversar no rolê sem depender de internet. " +
+                        "Se ele ajudou você, apoie para ele continuar.\n\n© 2026 Malthers"
+                )
+            )
+            addView(bigButton("Ver no GitHub", accent = false) {
+                openLink("https://github.com/Malthers")
+            })
+            addView(bigButton("Apoiar pelo LivePix", accent = true) {
+                openLink("https://livepix.gg/malthers")
+            })
+        }
+        AlertDialog.Builder(this)
+            .setView(content)
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun openLink(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure {
+                Toast.makeText(this, "Não consegui abrir o link.", Toast.LENGTH_SHORT)
+                    .show()
+            }
+    }
+
     private fun buildLeaderSetup(): LinearLayout {
         val root = column()
-        root.addView(title("Líder da matilha", 28f))
+        root.addView(screenHeader("Líder da matilha"))
         root.addView(
             body(
                 "Antes de abrir a matilha, ligue o hotspot do seu celular:\n\n" +
@@ -201,7 +280,7 @@ class MainActivity : Activity() {
 
     private fun buildWolfSetup(): LinearLayout {
         val root = column()
-        root.addView(title("Entrar como lobo", 28f))
+        root.addView(screenHeader("Entrar como lobo"))
         root.addView(
             body(
                 "1. Entre no Wi-Fi do hotspot do líder (peça o nome e a senha a ele).\n" +
@@ -240,9 +319,8 @@ class MainActivity : Activity() {
         val snapshot = SessionBus.snapshot
         val root = column()
         root.addView(
-            title(
-                if (snapshot.role == Role.LEADER) "🐺 Matilha aberta" else "🐺 Na matilha",
-                28f
+            screenHeader(
+                if (snapshot.role == Role.LEADER) "Matilha aberta" else "Na matilha"
             )
         )
         statusText = subtitle("")
@@ -335,7 +413,7 @@ class MainActivity : Activity() {
 
     private fun buildHelp(): LinearLayout {
         val root = column()
-        root.addView(title("Ajuda", 28f))
+        root.addView(screenHeader("Ajuda"))
         root.addView(body(HELP_TEXT))
         root.addView(bigButton("Voltar", accent = true) { showScreen(helpReturn) })
         return root
@@ -357,8 +435,8 @@ class MainActivity : Activity() {
         }
         deviceText?.text = "Áudio: ${snapshot.audioDeviceName}"
         selfSpeakingText?.text = when {
-            snapshot.talkMode == TalkMode.PAUSED -> "⏸ Pausado: você não fala nem escuta."
-            snapshot.selfSpeaking -> "🎙 Você está falando"
+            snapshot.talkMode == TalkMode.PAUSED -> "Pausado: você não fala nem escuta."
+            snapshot.selfSpeaking -> "● Você está falando"
             else -> ""
         }
         selfSpeakingText?.setTextColor(
@@ -372,7 +450,7 @@ class MainActivity : Activity() {
             }
             for (pending in snapshot.pending) {
                 container.addView(card {
-                    addView(body("🐺 ${pending.nickname} quer entrar"))
+                    addView(body("${pending.nickname} quer entrar na matilha"))
                     val buttons = row()
                     buttons.addView(smallButton("Aceitar", accent = true) {
                         IntercomService.instance?.acceptWolf(pending.token)
@@ -393,11 +471,11 @@ class MainActivity : Activity() {
             for (participant in snapshot.participants) {
                 container.addView(card {
                     val tags = buildString {
-                        if (participant.isLeader) append(" 👑 líder")
+                        if (participant.isLeader) append(" · líder")
                         if (participant.isSelf) append(" (você)")
                         if (!participant.connected) append(" — fora do alcance")
                     }
-                    val speakingMark = if (participant.speaking) "🎙 " else ""
+                    val speakingMark = if (participant.speaking) "● " else ""
                     addView(body("$speakingMark${participant.nickname}$tags"))
                     if (snapshot.role == Role.LEADER && !participant.isSelf) {
                         addView(smallButton("Remover", accent = false) {
@@ -520,6 +598,99 @@ class MainActivity : Activity() {
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             if (!compact) setPadding(dp(20), dp(24), dp(20), dp(32))
+        }
+
+
+    /** Logo oficial, fundo transparente, sem moldura. */
+    private fun logoView(widthDp: Int): ImageView = ImageView(this).apply {
+        setImageResource(R.drawable.logo_matilha)
+        adjustViewBounds = true
+        contentDescription = "Logo do Matilha Intercom"
+        layoutParams = LinearLayout.LayoutParams(
+            dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun screenHeader(text: String): LinearLayout = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(logoView(widthDp = 64))
+        addView(title(text, 28f).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginStart = dp(12) }
+        })
+    }
+
+    /** Botão grande com título e explicação dentro, alinhado à esquerda. */
+    private fun actionButton(
+        title: String,
+        subtitle: String,
+        accent: Boolean,
+        onClick: () -> Unit
+    ): Button = Button(this).apply {
+        val full = "$title\n$subtitle"
+        text = SpannableString(full).apply {
+            setSpan(
+                RelativeSizeSpan(0.68f), title.length + 1, full.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            setSpan(
+                ForegroundColorSpan(
+                    if (accent) Color.parseColor("#5A3403") else COLOR_MUTED
+                ),
+                title.length + 1, full.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        textSize = 21f
+        typeface = Typeface.DEFAULT_BOLD
+        isAllCaps = false
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setPadding(dp(20), dp(16), dp(20), dp(16))
+        setLineSpacing(0f, 1.15f)
+        setTextColor(if (accent) Color.parseColor("#1A1002") else COLOR_TEXT)
+        background = if (accent) {
+            rounded(COLOR_ACCENT, dp(20))
+        } else {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(20).toFloat()
+                setColor(COLOR_CARD)
+                setStroke(dp(2), COLOR_LIME)
+            }
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        }
+        setOnClickListener { onClick() }
+    }
+
+    private fun footerButton(text: String, accent: Boolean, onClick: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            minHeight = dp(60)
+            setTextColor(if (accent) COLOR_ACCENT else COLOR_TEXT)
+            background = if (accent) {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(18).toFloat()
+                    setColor(Color.parseColor("#221B10"))
+                    setStroke(dp(2), COLOR_ACCENT)
+                }
+            } else {
+                rounded(COLOR_CARD, dp(18))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = dp(6); marginStart = dp(6) }
+            setOnClickListener { onClick() }
         }
 
     private fun row(): LinearLayout = LinearLayout(this).apply {

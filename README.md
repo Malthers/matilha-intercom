@@ -28,16 +28,16 @@ a garupa e com os amigos no rolê sem depender de sinal de celular.
 
 Baixe o APK na página de **Releases** deste repositório e instale no
 Android 8.0 ou mais novo (é preciso permitir a instalação de aplicativos
-de fora da Play Store). Versão atual deste código: **v0.1.1**.
+de fora da Play Store). Versão atual deste código: **v1.0.0**.
 
 ## Novidades desta versão
 
-- Correção do fone Bluetooth: ao conectar o intercomunicador ou fone
-  de capacete, a conversa passa para ele sozinha, microfone e
-  alto-falante, mesmo com a matilha já aberta.
-- Fone com fio também entra automaticamente.
-- Sem fone, a conversa sai pelo alto-falante, nunca pelo fone de chamada.
-- Tudo o que já funcionava na 0.1.0 foi mantido.
+- Primeira versão pronta para uso, com identidade visual definitiva:
+  logo do lobo laranja com ondas de som, fundo transparente e sem moldura.
+- Tela inicial refeita, com linguagem natural e botões explicados.
+- Botão **Apoie**, com GitHub e LivePix do projeto.
+- Funcionamento aprovado em teste real: distância, música, reconexão e
+  fone Bluetooth.
 
 ## Como funciona o intercomunicador sem internet
 
