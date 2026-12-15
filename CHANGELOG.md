@@ -6,6 +6,15 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 1.5.0 — 15/12/2026
+
+- **Sem limite de participantes**: saiu o teto de 6 pessoas. Entra
+  quantos o hotspot do líder aguentar.
+- **Controle de microfones pelo líder**: bloquear o microfone de
+  qualquer lobo (a pessoa continua só escutando), deixar só algumas
+  pessoas falando, "Só eu falo" para bloquear todos e "Liberar todos".
+- O lobo bloqueado vê na tela que o microfone foi bloqueado pelo líder.
+
 ## 1.0.0 — 15/12/2026
 
 Primeira versão pronta para uso, com a identidade visual definitiva:

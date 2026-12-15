@@ -155,6 +155,9 @@ class IntercomService : Service() {
     fun acceptWolf(token: String) = hostRelay?.accept(token)
     fun rejectWolf(token: String) = hostRelay?.rejectPending(token)
     fun removeParticipant(id: Int) = hostRelay?.removeMember(id)
+    fun setParticipantMicMuted(id: Int, muted: Boolean) =
+        hostRelay?.setMicMuted(id, muted)
+    fun setAllWolvesMicMuted(muted: Boolean) = hostRelay?.setAllMicMuted(muted)
 
     // ---------------------------------------------------------------- sessão
 
@@ -297,7 +300,8 @@ class IntercomService : Service() {
                     connected = entry.connected,
                     speaking = if (entry.id == 0) selfSpeaking else isSpeaking(entry.id),
                     isSelf = entry.id == 0,
-                    isLeader = entry.id == 0
+                    isLeader = entry.id == 0,
+                    micMuted = entry.micMuted
                 )
             } ?: emptyList()
             pending = relay?.room?.pendingList()?.map { PendingUi(it.token, it.nickname) }
@@ -310,7 +314,8 @@ class IntercomService : Service() {
                     connected = entry.connected,
                     speaking = if (entry.id == wolfSelfId) selfSpeaking else isSpeaking(entry.id),
                     isSelf = entry.id == wolfSelfId,
-                    isLeader = entry.id == 0
+                    isLeader = entry.id == 0,
+                    micMuted = entry.micMuted
                 )
             }
             pending = emptyList()

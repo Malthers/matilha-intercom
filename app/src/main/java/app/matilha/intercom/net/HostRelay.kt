@@ -95,6 +95,22 @@ class HostRelay(
         }
     }
 
+    /** Bloqueia/libera o microfone de um lobo (ele continua escutando). */
+    fun setMicMuted(id: Int, muted: Boolean) {
+        if (room.setMicMuted(id, muted)) {
+            broadcastRoster()
+            onChanged()
+        }
+    }
+
+    /** Bloqueia/libera o microfone de todos os lobos de uma vez. */
+    fun setAllMicMuted(muted: Boolean) {
+        if (room.setAllMicMuted(muted)) {
+            broadcastRoster()
+            onChanged()
+        }
+    }
+
     fun removeMember(id: Int) {
         val member = room.removeMember(id) ?: return
         endpointOf(member.token)?.let {
@@ -111,7 +127,11 @@ class HostRelay(
             Protocol.RosterEntry(0, Protocol.sanitizeNickname(leaderNickname), connected = true)
         )
         for (member in room.members()) {
-            entries.add(Protocol.RosterEntry(member.id, member.nickname, member.connected))
+            entries.add(
+                Protocol.RosterEntry(
+                    member.id, member.nickname, member.connected, member.micMuted
+                )
+            )
         }
         return entries
     }
@@ -181,6 +201,8 @@ class HostRelay(
         val member = room.memberByToken(token) ?: return
         if (member.id != packet.senderId) return
         room.touchMember(token, System.currentTimeMillis())
+        // Microfone bloqueado pelo líder: a voz não é repassada nem tocada.
+        if (member.micMuted) return
 
         // Repassa para todos os outros, nunca para quem falou.
         val raw = Protocol.build(Protocol.TYPE_AUDIO, member.id, packet.sequence, packet.payload)

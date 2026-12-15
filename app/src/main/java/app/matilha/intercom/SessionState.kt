@@ -22,7 +22,8 @@ data class ParticipantUi(
     val connected: Boolean,
     val speaking: Boolean,
     val isSelf: Boolean,
-    val isLeader: Boolean
+    val isLeader: Boolean,
+    val micMuted: Boolean = false
 )
 
 data class PendingUi(val token: String, val nickname: String)

@@ -9,7 +9,8 @@ package app.matilha.intercom.net
  *
  * Lógica pura (sem Android, sem rede) para poder ser testada em unidade:
  * quem pediu para entrar, quem já foi aceito, quem caiu do alcance e pode
- * voltar sozinho, e o limite de 6 participantes contando o líder.
+ * voltar sozinho. Sem limite prático de participantes: quem manda é a
+ * capacidade do hotspot do líder.
  */
 class WaitingRoom(
     private val maxClients: Int = Protocol.MAX_PARTICIPANTS - 1
@@ -19,7 +20,9 @@ class WaitingRoom(
         var nickname: String,
         val id: Int,
         var connected: Boolean,
-        var lastSeenMs: Long
+        var lastSeenMs: Long,
+        /** Microfone bloqueado pelo líder: o lobo só escuta. */
+        var micMuted: Boolean = false
     )
 
     data class Pending(
@@ -87,6 +90,26 @@ class WaitingRoom(
     }
 
     fun memberByToken(token: String): Member? = members[token]
+
+    /** Bloqueia ou libera o microfone de um lobo. Retorna true se mudou. */
+    fun setMicMuted(id: Int, muted: Boolean): Boolean {
+        val member = members.values.firstOrNull { it.id == id } ?: return false
+        if (member.micMuted == muted) return false
+        member.micMuted = muted
+        return true
+    }
+
+    /** Bloqueia ou libera o microfone de todos os lobos de uma vez. */
+    fun setAllMicMuted(muted: Boolean): Boolean {
+        var changed = false
+        for (member in members.values) {
+            if (member.micMuted != muted) {
+                member.micMuted = muted
+                changed = true
+            }
+        }
+        return changed
+    }
 
     fun touchMember(token: String, nowMs: Long) {
         members[token]?.let {

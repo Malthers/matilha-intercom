@@ -206,7 +206,7 @@ class MainActivity : Activity() {
         footer.addView(footerButton("♥  Apoie", accent = true) { showSupport() })
         root.addView(footer)
         root.addView(
-            small("Gratuito e open source · até 6 pessoas\n© 2026 Malthers").apply {
+            small("Gratuito e open source · sem limite de pessoas\n© 2026 Malthers").apply {
                 gravity = Gravity.CENTER
             }
         )
@@ -337,6 +337,22 @@ class MainActivity : Activity() {
         }
 
         root.addView(label("Quem está na matilha"))
+        if (snapshot.role == Role.LEADER) {
+            val micRow = row()
+            micRow.addView(smallButton("Só eu falo", accent = false) {
+                IntercomService.instance?.setAllWolvesMicMuted(true)
+            })
+            micRow.addView(smallButton("Liberar todos", accent = false) {
+                IntercomService.instance?.setAllWolvesMicMuted(false)
+            })
+            root.addView(micRow)
+            root.addView(
+                small(
+                    "Você decide quem fala: bloqueie o microfone de quem quiser " +
+                        "e a pessoa continua só escutando."
+                )
+            )
+        }
         participantsContainer = column(compact = true)
         root.addView(participantsContainer)
 
@@ -434,7 +450,10 @@ class MainActivity : Activity() {
             SessionPhase.IDLE -> ""
         }
         deviceText?.text = "Áudio: ${snapshot.audioDeviceName}"
+        val selfMuted = snapshot.participants.firstOrNull { it.isSelf }?.micMuted == true
         selfSpeakingText?.text = when {
+            selfMuted ->
+                "Seu microfone foi bloqueado pelo líder. Você só escuta."
             snapshot.talkMode == TalkMode.PAUSED -> "Pausado: você não fala nem escuta."
             snapshot.selfSpeaking -> "● Você está falando"
             else -> ""
@@ -473,14 +492,28 @@ class MainActivity : Activity() {
                     val tags = buildString {
                         if (participant.isLeader) append(" · líder")
                         if (participant.isSelf) append(" (você)")
+                        if (participant.micMuted) append(" · microfone bloqueado")
                         if (!participant.connected) append(" — fora do alcance")
                     }
                     val speakingMark = if (participant.speaking) "● " else ""
                     addView(body("$speakingMark${participant.nickname}$tags"))
                     if (snapshot.role == Role.LEADER && !participant.isSelf) {
-                        addView(smallButton("Remover", accent = false) {
+                        val buttons = row()
+                        buttons.addView(
+                            smallButton(
+                                if (participant.micMuted) "Liberar microfone"
+                                else "Bloquear microfone",
+                                accent = participant.micMuted
+                            ) {
+                                IntercomService.instance?.setParticipantMicMuted(
+                                    participant.id, !participant.micMuted
+                                )
+                            }
+                        )
+                        buttons.addView(smallButton("Remover", accent = false) {
                             IntercomService.instance?.removeParticipant(participant.id)
                         })
+                        addView(buttons)
                     }
                 })
             }
@@ -867,8 +900,16 @@ class MainActivity : Activity() {
 
             Um celular é o líder da matilha: ele liga o hotspot Wi-Fi e os
             outros (os lobos) entram nessa rede. A voz anda só entre os
-            celulares, sem internet, sem chip e sem conta. Até 6 pessoas,
-            contando o líder. Quem fala nunca ouve a própria voz de volta.
+            celulares, sem internet, sem chip e sem conta. Sem limite de
+            pessoas no aplicativo: entra quantos o hotspot do líder
+            aguentar. Quem fala nunca ouve a própria voz de volta.
+
+            QUEM FALA É O LÍDER QUEM DECIDE
+
+            Na tela da conversa, o líder pode bloquear o microfone de
+            qualquer lobo: a pessoa continua na matilha só escutando.
+            Dá para deixar só algumas pessoas falando, bloquear todo
+            mundo com "Só eu falo" ou liberar todos de uma vez.
 
             LÍDER: LIGANDO O HOTSPOT
 

@@ -66,15 +66,30 @@ class WaitingRoomTest {
     }
 
     @Test
-    fun `matilha cheia recusa o setimo`() {
-        val room = WaitingRoom() // 5 lobos + líder = 6
-        for (i in 1..5) {
+    fun `sem limite de participantes`() {
+        val room = WaitingRoom()
+        for (i in 1..40) {
             room.onHello("token-$i", "Lobo $i", nowMs = 0)
             assertTrue(room.accept("token-$i", nowMs = 0) != null)
         }
-        assertTrue(room.isFull())
-        val seventh = room.onHello("token-6", "Sétimo", nowMs = 0)
-        assertTrue(seventh is WaitingRoom.HelloResult.Full)
+        assertEquals(40, room.members().size)
+        assertTrue(!room.isFull())
+    }
+
+    @Test
+    fun `lider bloqueia e libera microfone`() {
+        val room = WaitingRoom()
+        room.onHello("token-a", "Ana", nowMs = 0)
+        room.onHello("token-b", "Beto", nowMs = 0)
+        room.accept("token-a", nowMs = 0)
+        room.accept("token-b", nowMs = 0)
+        assertTrue(room.setMicMuted(1, muted = true))
+        assertTrue(room.members().first { it.id == 1 }.micMuted)
+        assertTrue(!room.members().first { it.id == 2 }.micMuted)
+        assertTrue(room.setAllMicMuted(muted = true))
+        assertTrue(room.members().all { it.micMuted })
+        assertTrue(room.setAllMicMuted(muted = false))
+        assertTrue(room.members().none { it.micMuted })
     }
 
     @Test

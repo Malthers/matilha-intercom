@@ -14,12 +14,12 @@ class ProtocolTest {
 
     @Test
     fun `pacote de texto ida e volta`() {
-        val bytes = Protocol.buildText(Protocol.TYPE_HELLO, 0, 513, "token-123\nAlbert")
+        val bytes = Protocol.buildText(Protocol.TYPE_HELLO, 0, 513, "token-123\nPedro")
         val packet = Protocol.parse(bytes, bytes.size)!!
         assertEquals(Protocol.TYPE_HELLO, packet.type)
         assertEquals(0, packet.senderId)
         assertEquals(513, packet.sequence)
-        assertEquals("token-123\nAlbert", packet.payloadText())
+        assertEquals("token-123\nPedro", packet.payloadText())
     }
 
     @Test
@@ -38,8 +38,8 @@ class ProtocolTest {
         assertNull(Protocol.parse(wrongMagic, wrongMagic.size))
         val unknownType = Protocol.build(99, 0, 1)
         assertNull(Protocol.parse(unknownType, unknownType.size))
-        val badSender = Protocol.build(Protocol.TYPE_PING, 9, 1)
-        assertNull(Protocol.parse(badSender, badSender.size))
+        val highSender = Protocol.build(Protocol.TYPE_PING, 200, 1)
+        assertEquals(200, Protocol.parse(highSender, highSender.size)!!.senderId)
         val oversized = ByteArray(Protocol.MAX_PACKET_SIZE + 1)
         assertNull(Protocol.parse(oversized, oversized.size))
     }
@@ -54,7 +54,7 @@ class ProtocolTest {
 
     @Test
     fun `apelido e limpo e limitado`() {
-        assertEquals("Albert", Protocol.sanitizeNickname("  Albert  "))
+        assertEquals("Pedro", Protocol.sanitizeNickname("  Pedro  "))
         assertEquals("Lobo", Protocol.sanitizeNickname(""))
         assertEquals("Lobo", Protocol.sanitizeNickname("\n\t "))
         assertEquals("AnaMaria", Protocol.sanitizeNickname("Ana\nMaria"))
@@ -66,7 +66,7 @@ class ProtocolTest {
         val entries = listOf(
             Protocol.RosterEntry(0, "Líder", connected = true),
             Protocol.RosterEntry(1, "Ana", connected = true),
-            Protocol.RosterEntry(2, "Beto", connected = false)
+            Protocol.RosterEntry(2, "Beto", connected = false, micMuted = true)
         )
         val decoded = Protocol.decodeRoster(Protocol.encodeRoster(entries))
         assertEquals(entries, decoded)
@@ -74,7 +74,7 @@ class ProtocolTest {
 
     @Test
     fun `lista malformada nao quebra`() {
-        val decoded = Protocol.decodeRoster("lixo\n99\tFora\t1\n1\tAna\t1\n1\tRepetida\t1")
+        val decoded = Protocol.decodeRoster("lixo\n999\tFora\t1\n1\tAna\t1\n1\tRepetida\t1")
         assertEquals(1, decoded.size)
         assertEquals("Ana", decoded[0].nickname)
     }

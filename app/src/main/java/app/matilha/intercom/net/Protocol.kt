@@ -10,7 +10,7 @@ package app.matilha.intercom.net
  * Cabeçalho fixo de 8 bytes (big-endian):
  *  byte 0: magic 0x49 ("I")
  *  byte 1: tipo
- *  byte 2: senderId (0 = líder, 1..5 = lobos)
+ *  byte 2: senderId (0 = líder, 1..254 = lobos)
  *  byte 3: flags (reservado)
  *  bytes 4-5: número de sequência (uint16)
  *  bytes 6-7: reservado
@@ -24,10 +24,12 @@ object Protocol {
     const val PORT = 45454
     const val MAGIC: Byte = 0x49
     const val HEADER_SIZE = 8
-    const val MAX_PACKET_SIZE = 1400
+    const val MAX_PACKET_SIZE = 8192 // lista de participantes grande cabe num pacote
     const val AUDIO_FRAME_BYTES = 320 // 20 ms a 16 kHz em µ-law
     const val MAX_NICKNAME_LENGTH = 24
-    const val MAX_PARTICIPANTS = 6 // contando o líder
+    // Sem limite prático de participantes: quem manda é a capacidade do
+    // hotspot do líder. 255 é só o teto técnico do byte de identificação.
+    const val MAX_PARTICIPANTS = 255 // contando o líder
 
     const val TYPE_HELLO: Byte = 1      // lobo -> líder: "token\napelido"
     const val TYPE_WAITING: Byte = 2    // líder -> lobo: aguardando aprovação
@@ -58,7 +60,12 @@ object Protocol {
         fun payloadText(): String = String(payload, Charsets.UTF_8)
     }
 
-    data class RosterEntry(val id: Int, val nickname: String, val connected: Boolean)
+    data class RosterEntry(
+        val id: Int,
+        val nickname: String,
+        val connected: Boolean,
+        val micMuted: Boolean = false
+    )
 
     fun build(type: Byte, senderId: Int, sequence: Int, payload: ByteArray = ByteArray(0)): ByteArray {
         val out = ByteArray(HEADER_SIZE + payload.size)
@@ -103,7 +110,7 @@ object Protocol {
 
     fun encodeRoster(entries: List<RosterEntry>): String =
         entries.joinToString("\n") { entry ->
-            "${entry.id}\t${sanitizeNickname(entry.nickname)}\t${if (entry.connected) 1 else 0}"
+            "${entry.id}\t${sanitizeNickname(entry.nickname)}\t${if (entry.connected) 1 else 0}\t${if (entry.micMuted) 1 else 0}"
         }
 
     fun decodeRoster(text: String): List<RosterEntry> =
@@ -116,7 +123,8 @@ object Protocol {
             RosterEntry(
                 id = id,
                 nickname = sanitizeNickname(parts[1]),
-                connected = parts.getOrNull(2) != "0"
+                connected = parts.getOrNull(2) != "0",
+                micMuted = parts.getOrNull(3) == "1"
             )
         }.distinctBy { it.id }.take(MAX_PARTICIPANTS)
 }

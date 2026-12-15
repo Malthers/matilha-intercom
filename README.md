@@ -9,7 +9,7 @@ Licensed under the MIT License. See the LICENSE file.
 **Ninguém fica pra trás.**
 
 O **Matilha Intercom** é um aplicativo Android gratuito e open source de
-**intercomunicador de voz em grupo para motociclistas**: até **6 pessoas**
+**intercomunicador de voz em grupo para motociclistas**: **sem limite de pessoas**
 conversam pelo capacete usando apenas o **hotspot Wi-Fi de um dos
 celulares**, sem internet, sem chip, sem conta e sem servidor.
 
@@ -20,7 +20,7 @@ a garupa e com os amigos no rolê sem depender de sinal de celular.
 
 > **English:** Matilha Intercom is a free, open-source Android motorcycle
 > helmet intercom app for group voice chat over a phone Wi-Fi hotspot.
-> Up to 6 riders, fully offline: no internet, no SIM card, no account and
+> No app-imposed rider limit, fully offline: no internet, no SIM card, no account and
 > no server. A free offline group intercom / walkie-talkie for motorcycle
 > riders using Bluetooth helmet headsets.
 
@@ -28,16 +28,13 @@ a garupa e com os amigos no rolê sem depender de sinal de celular.
 
 Baixe o APK na página de **Releases** deste repositório e instale no
 Android 8.0 ou mais novo (é preciso permitir a instalação de aplicativos
-de fora da Play Store). Versão atual deste código: **v1.0.0**.
+de fora da Play Store). Versão atual deste código: **v1.5.0**.
 
 ## Novidades desta versão
 
-- Primeira versão pronta para uso, com identidade visual definitiva:
-  logo do lobo laranja com ondas de som, fundo transparente e sem moldura.
-- Tela inicial refeita, com linguagem natural e botões explicados.
-- Botão **Apoie**, com GitHub e LivePix do projeto.
-- Funcionamento aprovado em teste real: distância, música, reconexão e
-  fone Bluetooth.
+- **Sem limite de participantes**: entra quantos o hotspot do líder aguentar.
+- **Controle de microfones pelo líder**: bloquear o microfone de qualquer
+  lobo (ele continua só escutando), "Só eu falo" e "Liberar todos".
 
 ## Como funciona o intercomunicador sem internet
 
@@ -77,7 +74,7 @@ gravação.
 
 ## Recursos
 
-- **Voz em grupo para até 6 pessoas**, contando o líder.
+- **Voz em grupo sem limite de pessoas**: entra quantos o hotspot do líder aguentar.
 - **Funciona sem internet, sem chip e sem conta**: só o hotspot Wi-Fi de
   um celular Android.
 - **Fone e intercomunicador Bluetooth de capacete**: a conversa passa
@@ -119,7 +116,10 @@ restrições. Uma versão para iPhone é uma possibilidade futura.
 
 ### Quantas pessoas podem conversar ao mesmo tempo?
 
-Até 6 pessoas: 1 líder e 5 lobos.
+Não há limite no aplicativo: entra quantos o hotspot do celular do
+líder aguentar conectar. E o líder decide quem fala: pode bloquear o
+microfone de qualquer participante, que continua só escutando, deixar
+só algumas pessoas falando ou liberar todos.
 
 ### A conversa é gravada ou enviada para algum servidor?
 
