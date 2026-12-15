@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Malthers
+# Matilha Intercom — intercomunicador de moto sem internet.
+# Licensed under the MIT License. See the LICENSE file.
+
+name: Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Testes unitários e APK debug
+        run: ./gradlew testDebugUnitTest assembleDebug
+
+      - name: Publicar APK como artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: matilha-intercom-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk

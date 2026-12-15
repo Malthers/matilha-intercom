@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026 Malthers
+  Matilha Intercom — intercomunicador de moto sem internet.
+  Licensed under the MIT License. See the LICENSE file.
+-->
+<resources>
+    <color name="matilha_bg">#0B0F0C</color>
+    <color name="matilha_accent">#FF8A00</color>
+    <color name="matilha_lime">#B6F09C</color>
+    <color name="ic_launcher_background">#0B0F0C</color>
+</resources>

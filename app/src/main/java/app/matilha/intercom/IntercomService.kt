@@ -1,0 +1,458 @@
+// Copyright (c) 2026 Malthers
+// Matilha Intercom — intercomunicador de moto sem internet.
+// Licensed under the MIT License. See the LICENSE file.
+
+package app.matilha.intercom
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import app.matilha.intercom.audio.AudioEngine
+import app.matilha.intercom.audio.AudioRouting
+import app.matilha.intercom.audio.FocusManager
+import app.matilha.intercom.data.Role
+import app.matilha.intercom.data.Settings
+import app.matilha.intercom.data.TalkMode
+import app.matilha.intercom.net.ClientPhase
+import app.matilha.intercom.net.ClientSession
+import app.matilha.intercom.net.HostRelay
+import app.matilha.intercom.net.Protocol
+
+/**
+ * Serviço em primeiro plano (tipo microfone): é o dono da sessão inteira —
+ * sockets, captura, reprodução, fone Bluetooth, foco de música e travas de
+ * Wi-Fi/CPU. A tela pode fechar que a conversa continua; só para no "Sair".
+ */
+class IntercomService : Service() {
+
+    private lateinit var settings: Settings
+    private lateinit var audioRouting: AudioRouting
+    private lateinit var focusManager: FocusManager
+    private var audioEngine: AudioEngine? = null
+    private var hostRelay: HostRelay? = null
+    private var clientSession: ClientSession? = null
+
+    private var role: Role = Role.WOLF
+    private var phase: SessionPhase = SessionPhase.IDLE
+    private var statusMessage: String? = null
+    private var wolfRoster: List<Protocol.RosterEntry> = emptyList()
+    private var wolfSelfId: Int = -1
+    private var selfSpeaking = false
+    private var lastNonPausedMode: TalkMode = TalkMode.OPEN
+
+    private val lastRemoteAudioAt = HashMap<Int, Long>()
+    private val handler = Handler(Looper.getMainLooper())
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var lastNotificationKey: String = ""
+
+    private val speakingTick = object : Runnable {
+        override fun run() {
+            publishSnapshot()
+            handler.postDelayed(this, 300)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        settings = Settings(this)
+        audioRouting = AudioRouting(this)
+        focusManager = FocusManager(this)
+        createNotificationChannel()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START_LEADER -> startSession(
+                Role.LEADER,
+                intent.getStringExtra(EXTRA_NICKNAME).orEmpty(),
+                null
+            )
+            ACTION_START_WOLF -> startSession(
+                Role.WOLF,
+                intent.getStringExtra(EXTRA_NICKNAME).orEmpty(),
+                intent.getStringExtra(EXTRA_MANUAL_IP)
+            )
+            ACTION_TOGGLE_PAUSE -> togglePause()
+            ACTION_ACCEPT -> intent.getStringExtra(EXTRA_TOKEN)?.let { hostRelay?.accept(it) }
+            ACTION_REJECT_PENDING ->
+                intent.getStringExtra(EXTRA_TOKEN)?.let { hostRelay?.rejectPending(it) }
+            ACTION_REMOVE -> hostRelay?.removeMember(intent.getIntExtra(EXTRA_ID, -1))
+            ACTION_STOP -> stopSession()
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        cleanup()
+        if (instance == this) instance = null
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------ comandos UI
+
+    fun setTalkMode(mode: TalkMode) {
+        settings.talkMode = mode
+        if (mode != TalkMode.PAUSED) lastNonPausedMode = mode
+        audioEngine?.talkMode = mode
+        if (mode == TalkMode.PAUSED) focusManager.releaseNow()
+        publishSnapshot(forceNotification = true)
+    }
+
+    fun togglePause() {
+        val current = audioEngine?.talkMode ?: settings.talkMode
+        setTalkMode(if (current == TalkMode.PAUSED) lastNonPausedMode else TalkMode.PAUSED)
+    }
+
+    fun setPushToTalkPressed(pressed: Boolean) {
+        audioEngine?.pushToTalkPressed = pressed
+    }
+
+    fun setSensitivity(value: Int) {
+        settings.sensitivity = value
+        audioEngine?.sensitivity = value
+    }
+
+    fun setVolume(value: Int) {
+        settings.volume = value
+        audioEngine?.volumePercent = value
+    }
+
+    fun setMusicOption(option: app.matilha.intercom.data.MusicOption) {
+        settings.musicOption = option
+        focusManager.musicOption = option
+        if (option == app.matilha.intercom.data.MusicOption.NOTHING) {
+            focusManager.releaseNow()
+        }
+    }
+
+    fun acceptWolf(token: String) = hostRelay?.accept(token)
+    fun rejectWolf(token: String) = hostRelay?.rejectPending(token)
+    fun removeParticipant(id: Int) = hostRelay?.removeMember(id)
+
+    // ---------------------------------------------------------------- sessão
+
+    private fun startSession(newRole: Role, nickname: String, manualIp: String?) {
+        cleanupSessionOnly()
+        role = newRole
+        settings.role = newRole
+        val cleanNickname = Protocol.sanitizeNickname(nickname)
+        settings.nickname = cleanNickname
+        statusMessage = null
+        wolfRoster = emptyList()
+        wolfSelfId = -1
+        lastRemoteAudioAt.clear()
+
+        val mode = settings.talkMode
+        if (mode != TalkMode.PAUSED) lastNonPausedMode = mode
+
+        audioRouting.start()
+        focusManager.musicOption = settings.musicOption
+        acquireLocks()
+
+        val engine = AudioEngine(
+            onEncodedFrame = { encoded ->
+                when (role) {
+                    Role.LEADER -> hostRelay?.sendOwnAudio(encoded)
+                    Role.WOLF -> clientSession?.sendAudio(encoded)
+                }
+            },
+            onSelfSpeaking = { speaking ->
+                selfSpeaking = speaking
+                publishSnapshot()
+            },
+            onRemoteAudioActive = { focusManager.onRemoteVoice() }
+        )
+        engine.talkMode = mode
+        engine.sensitivity = settings.sensitivity
+        engine.volumePercent = settings.volume
+        audioEngine = engine
+
+        phase = if (newRole == Role.LEADER) SessionPhase.LEADER_OPEN else SessionPhase.SEARCHING
+        startForegroundWithNotification()
+        engine.start()
+
+        if (newRole == Role.LEADER) {
+            val relay = HostRelay(
+                leaderNickname = cleanNickname,
+                onChanged = { publishSnapshot() },
+                onRemoteAudio = { senderId, sequence, encoded ->
+                    lastRemoteAudioAt[senderId] = System.currentTimeMillis()
+                    engine.playRemoteFrame(senderId, sequence, encoded)
+                }
+            )
+            hostRelay = relay
+            if (!relay.start()) {
+                statusMessage =
+                    "Não consegui abrir a porta da matilha. Outro aplicativo pode estar usando a rede. Feche e tente de novo."
+                publishSnapshot(forceNotification = true)
+            }
+        } else {
+            val session = ClientSession(
+                context = this,
+                nickname = cleanNickname,
+                deviceToken = settings.deviceToken,
+                manualLeaderIp = manualIp,
+                onPhaseChanged = { clientPhase, message ->
+                    phase = when (clientPhase) {
+                        ClientPhase.SEARCHING -> SessionPhase.SEARCHING
+                        ClientPhase.WAITING -> SessionPhase.WAITING
+                        ClientPhase.CONNECTED -> SessionPhase.CONNECTED
+                        ClientPhase.REJECTED -> SessionPhase.REJECTED
+                    }
+                    statusMessage = message
+                    publishSnapshot(forceNotification = true)
+                },
+                onRosterChanged = { roster, selfId ->
+                    wolfRoster = roster
+                    wolfSelfId = selfId
+                    publishSnapshot()
+                },
+                onRemoteAudio = { senderId, sequence, encoded ->
+                    lastRemoteAudioAt[senderId] = System.currentTimeMillis()
+                    engine.playRemoteFrame(senderId, sequence, encoded)
+                }
+            )
+            clientSession = session
+            session.start()
+        }
+
+        handler.removeCallbacks(speakingTick)
+        handler.post(speakingTick)
+        publishSnapshot(forceNotification = true)
+    }
+
+    private fun stopSession() {
+        cleanup()
+        SessionBus.update(SessionSnapshot())
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun cleanup() {
+        handler.removeCallbacks(speakingTick)
+        cleanupSessionOnly()
+        phase = SessionPhase.IDLE
+    }
+
+    private fun cleanupSessionOnly() {
+        audioEngine?.stop()
+        audioEngine = null
+        hostRelay?.stop()
+        hostRelay = null
+        clientSession?.stop()
+        clientSession = null
+        focusManager.releaseNow()
+        audioRouting.stop()
+        releaseLocks()
+        selfSpeaking = false
+    }
+
+    // -------------------------------------------------------------- snapshot
+
+    private fun publishSnapshot(forceNotification: Boolean = false) {
+        if (phase == SessionPhase.IDLE) return
+        val now = System.currentTimeMillis()
+        fun isSpeaking(id: Int): Boolean =
+            now - (lastRemoteAudioAt[id] ?: 0L) < SPEAKING_WINDOW_MS
+
+        val participants: List<ParticipantUi>
+        val pending: List<PendingUi>
+        if (role == Role.LEADER) {
+            val relay = hostRelay
+            participants = relay?.rosterEntries()?.map { entry ->
+                ParticipantUi(
+                    id = entry.id,
+                    nickname = entry.nickname,
+                    connected = entry.connected,
+                    speaking = if (entry.id == 0) selfSpeaking else isSpeaking(entry.id),
+                    isSelf = entry.id == 0,
+                    isLeader = entry.id == 0
+                )
+            } ?: emptyList()
+            pending = relay?.room?.pendingList()?.map { PendingUi(it.token, it.nickname) }
+                ?: emptyList()
+        } else {
+            participants = wolfRoster.map { entry ->
+                ParticipantUi(
+                    id = entry.id,
+                    nickname = entry.nickname,
+                    connected = entry.connected,
+                    speaking = if (entry.id == wolfSelfId) selfSpeaking else isSpeaking(entry.id),
+                    isSelf = entry.id == wolfSelfId,
+                    isLeader = entry.id == 0
+                )
+            }
+            pending = emptyList()
+        }
+
+        val snapshot = SessionSnapshot(
+            active = true,
+            role = role,
+            phase = phase,
+            statusMessage = statusMessage,
+            participants = participants,
+            pending = pending,
+            selfSpeaking = selfSpeaking,
+            audioDeviceName = audioRouting.currentDeviceName,
+            talkMode = audioEngine?.talkMode ?: settings.talkMode
+        )
+        SessionBus.update(snapshot)
+        updateNotification(snapshot, forceNotification)
+    }
+
+    // ------------------------------------------------------------ notificação
+
+    private fun createNotificationChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Matilha Intercom",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Sessão de voz da matilha em andamento"
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun startForegroundWithNotification() {
+        val notification = buildNotification(SessionBus.snapshot)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotification(snapshot: SessionSnapshot, force: Boolean) {
+        val key = "${snapshot.phase}|${snapshot.participants.size}|${snapshot.talkMode}|" +
+            "${snapshot.pending.size}"
+        if (!force && key == lastNotificationKey) return
+        lastNotificationKey = key
+        val manager = getSystemService(NotificationManager::class.java)
+        runCatching { manager.notify(NOTIFICATION_ID, buildNotification(snapshot)) }
+    }
+
+    private fun buildNotification(snapshot: SessionSnapshot): Notification {
+        val status = when {
+            snapshot.talkMode == TalkMode.PAUSED -> "Pausado"
+            snapshot.phase == SessionPhase.LEADER_OPEN ->
+                "Matilha aberta • ${snapshot.participants.size} na conversa"
+            snapshot.phase == SessionPhase.CONNECTED ->
+                "Conectado • ${snapshot.participants.size} na conversa"
+            snapshot.phase == SessionPhase.WAITING -> "Aguardando o líder aceitar você…"
+            snapshot.phase == SessionPhase.SEARCHING -> "Procurando o líder…"
+            snapshot.phase == SessionPhase.REJECTED -> "Fora da matilha"
+            else -> "Matilha Intercom"
+        }
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val pauseIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, IntercomService::class.java).setAction(ACTION_TOGGLE_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, IntercomService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Matilha Intercom")
+            .setContentText(status)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(
+                0,
+                if (snapshot.talkMode == TalkMode.PAUSED) "Retomar" else "Pausar",
+                pauseIntent
+            )
+            .addAction(0, "Sair", stopIntent)
+            .build()
+    }
+
+    // ----------------------------------------------------------------- travas
+
+    private fun acquireLocks() {
+        runCatching {
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "MatilhaIntercom:session"
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+        runCatching {
+            val wifiManager =
+                applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val lockType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL
+            }
+            wifiLock = wifiManager.createWifiLock(lockType, "MatilhaIntercom:session").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+    }
+
+    private fun releaseLocks() {
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        wifiLock = null
+    }
+
+    companion object {
+        const val ACTION_START_LEADER = "app.matilha.intercom.START_LEADER"
+        const val ACTION_START_WOLF = "app.matilha.intercom.START_WOLF"
+        const val ACTION_TOGGLE_PAUSE = "app.matilha.intercom.TOGGLE_PAUSE"
+        const val ACTION_ACCEPT = "app.matilha.intercom.ACCEPT"
+        const val ACTION_REJECT_PENDING = "app.matilha.intercom.REJECT_PENDING"
+        const val ACTION_REMOVE = "app.matilha.intercom.REMOVE"
+        const val ACTION_STOP = "app.matilha.intercom.STOP"
+        const val EXTRA_NICKNAME = "nickname"
+        const val EXTRA_MANUAL_IP = "manual_ip"
+        const val EXTRA_TOKEN = "token"
+        const val EXTRA_ID = "id"
+
+        private const val CHANNEL_ID = "matilha_session"
+        private const val NOTIFICATION_ID = 45454
+        private const val SPEAKING_WINDOW_MS = 350L
+
+        @Volatile
+        var instance: IntercomService? = null
+            private set
+    }
+}
