@@ -6,6 +6,7 @@ package app.matilha.intercom.audio
 
 import android.annotation.SuppressLint
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
@@ -44,6 +45,21 @@ class AudioEngine(
         set(value) {
             vad.sensitivity = value
         }
+
+    @Volatile private var preferredInputDevice: AudioDeviceInfo? = null
+    @Volatile private var preferredOutputDevice: AudioDeviceInfo? = null
+
+    /**
+     * Aparelhos preferidos de microfone/alto-falante (fone Bluetooth ou com
+     * fio escolhido pelo roteamento). Aplicado na hora, mesmo com a sessão
+     * rodando, para a troca de fone valer sem reiniciar a conversa.
+     */
+    fun setPreferredDevices(input: AudioDeviceInfo?, output: AudioDeviceInfo?) {
+        preferredInputDevice = input
+        preferredOutputDevice = output
+        runCatching { audioRecord?.setPreferredDevice(input) }
+        runCatching { audioTrack?.setPreferredDevice(output) }
+    }
 
     private val running = AtomicBoolean(false)
     private var captureThread: Thread? = null
@@ -128,6 +144,7 @@ class AudioEngine(
                 return@thread
             }
             audioRecord = record
+            runCatching { record.setPreferredDevice(preferredInputDevice) }
 
             val frame = ShortArray(FRAME_SAMPLES)
             // Pré-roll: guarda os últimos quadros para não cortar o começo da fala.
@@ -231,6 +248,7 @@ class AudioEngine(
                 return@thread
             }
             audioTrack = track
+            runCatching { track.setPreferredDevice(preferredOutputDevice) }
             runCatching { track.play() }
 
             val mix = ShortArray(FRAME_SAMPLES)

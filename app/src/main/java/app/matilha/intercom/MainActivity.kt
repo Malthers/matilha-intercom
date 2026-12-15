@@ -731,10 +731,17 @@ class MainActivity : Activity() {
 
             FONE BLUETOOTH E MÚSICA
 
-            Funciona com intercomunicador/fone Bluetooth do capacete. Com o
-            microfone do fone em uso, o Bluetooth entra em modo de ligação
-            (HFP) e a música cai para qualidade de telefone, mono. Isso é
-            limitação do Bluetooth, não defeito do aplicativo.
+            Funciona com intercomunicador/fone Bluetooth do capacete e com
+            fone com fio. Ao conectar o fone, a conversa passa para ele
+            sozinha (microfone e alto-falante), mesmo com a matilha já
+            aberta. Na tela da conversa, a linha "Áudio:" mostra o fone em
+            uso. Se o fone não entrar, abra as configurações de Bluetooth
+            do celular, toque no intercomunicador e confirme que a opção
+            de chamadas está ligada, não só a de mídia/áudio.
+
+            Com o microfone do fone em uso, o Bluetooth entra em modo de
+            ligação (HFP) e a música cai para qualidade de telefone, mono.
+            Isso é limitação do Bluetooth, não defeito do aplicativo.
 
             Com dois fones conectados no mesmo celular, os dois podem
             escutar (compartilhamento de áudio), mas só UM microfone fala

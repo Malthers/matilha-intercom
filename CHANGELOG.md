@@ -1,0 +1,35 @@
+<!--
+Copyright (c) 2026 Malthers
+Matilha Intercom — intercomunicador de moto sem internet.
+Licensed under the MIT License. See the LICENSE file.
+-->
+
+# Mudanças
+
+## 0.1.1 — 15/12/2026
+
+Correção do fone Bluetooth, a partir do primeiro teste em celulares reais
+(distância, música e reconexão aprovados na 0.1.0; backup daquela versão
+guardado antes desta mudança):
+
+- Ao conectar intercomunicador/fone Bluetooth ou fone com fio, a conversa
+  passa para ele sozinha — microfone e alto-falante — mesmo com a matilha
+  já aberta. Antes, a escolha era feita uma única vez na abertura e o
+  áudio podia ficar preso no fone de chamada do celular.
+- O roteamento vigia aparelhos que conectam/desconectam, tenta de novo nos
+  primeiros segundos (o perfil de ligação Bluetooth pode demorar a
+  aparecer) e reafirma a rota periodicamente durante a sessão.
+- Sem fone conectado, a conversa sai pelo alto-falante do celular, nunca
+  pelo fone de chamada.
+- Fone só de escuta (Bluetooth sem microfone de ligação ou com fio comum)
+  recebe a conversa; o microfone usado é o do celular.
+- Permissões Bluetooth legadas declaradas para Android anterior ao 12.
+- Ajuda do aplicativo explica conferir a opção de chamadas do
+  intercomunicador nas configurações de Bluetooth.
+
+## 0.1.0 — 15/12/2026
+
+Primeira versão: lobo/líder da matilha, sala de espera com aprovação,
+voz em grupo pelo hotspot Wi-Fi do líder (até 6 pessoas), reconexão
+automática, modos Aberto/Apertar para falar/Pausado e música de fundo
+com reduzir/pausar/não afetar.

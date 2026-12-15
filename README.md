@@ -28,16 +28,16 @@ a garupa e com os amigos no rolê sem depender de sinal de celular.
 
 Baixe o APK na página de **Releases** deste repositório e instale no
 Android 8.0 ou mais novo (é preciso permitir a instalação de aplicativos
-de fora da Play Store). Versão atual deste código: **v0.1.0**.
+de fora da Play Store). Versão atual deste código: **v0.1.1**.
 
 ## Novidades desta versão
 
-- Primeira versão pública do intercomunicador de moto sem internet.
-- Líder da matilha e lobos, com sala de espera e aprovação pelo apelido.
-- Voz em grupo para até 6 pessoas pelo hotspot Wi-Fi do líder.
-- Reconexão automática de quem sai do alcance e volta.
-- Modos Aberto, Apertar para falar e Pausado.
-- Música reduzindo ou pausando quando alguém fala.
+- Correção do fone Bluetooth: ao conectar o intercomunicador ou fone
+  de capacete, a conversa passa para ele sozinha, microfone e
+  alto-falante, mesmo com a matilha já aberta.
+- Fone com fio também entra automaticamente.
+- Sem fone, a conversa sai pelo alto-falante, nunca pelo fone de chamada.
+- Tudo o que já funcionava na 0.1.0 foi mantido.
 
 ## Como funciona o intercomunicador sem internet
 

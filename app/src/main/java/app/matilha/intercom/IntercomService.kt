@@ -58,8 +58,12 @@ class IntercomService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var lastNotificationKey: String = ""
 
+    private var tickCount = 0
     private val speakingTick = object : Runnable {
         override fun run() {
+            // A cada ~2 s reafirma o fone certo (Bluetooth/com fio), para a
+            // conversa nunca ficar presa no fone de chamada do celular.
+            if (++tickCount % 7 == 0) audioRouting.ensureRoute()
             publishSnapshot()
             handler.postDelayed(this, 300)
         }
@@ -70,6 +74,13 @@ class IntercomService : Service() {
         instance = this
         settings = Settings(this)
         audioRouting = AudioRouting(this)
+        audioRouting.onRouteChanged = {
+            audioEngine?.setPreferredDevices(
+                audioRouting.preferredInputDevice,
+                audioRouting.preferredOutputDevice
+            )
+            publishSnapshot()
+        }
         focusManager = FocusManager(this)
         createNotificationChannel()
     }
@@ -181,6 +192,10 @@ class IntercomService : Service() {
         engine.talkMode = mode
         engine.sensitivity = settings.sensitivity
         engine.volumePercent = settings.volume
+        engine.setPreferredDevices(
+            audioRouting.preferredInputDevice,
+            audioRouting.preferredOutputDevice
+        )
         audioEngine = engine
 
         phase = if (newRole == Role.LEADER) SessionPhase.LEADER_OPEN else SessionPhase.SEARCHING
