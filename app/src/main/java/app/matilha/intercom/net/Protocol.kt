@@ -41,6 +41,7 @@ object Protocol {
     const val TYPE_ROSTER: Byte = 8     // líder -> lobos: lista atualizada
     const val TYPE_BYE: Byte = 9
     const val TYPE_REMOVE: Byte = 10    // líder -> lobo: você foi removido
+    const val TYPE_RECORDING: Byte = 11 // líder -> lobos: "1" gravando, "0" parou
 
     const val REASON_REJECTED = "recusado"
     const val REASON_FULL = "grupo-cheio"

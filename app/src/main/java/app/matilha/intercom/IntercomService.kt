@@ -17,9 +17,14 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.PowerManager
+import android.os.StatFs
 import androidx.core.app.NotificationCompat
 import app.matilha.intercom.audio.AudioEngine
+import app.matilha.intercom.audio.ConversationRecorder
 import app.matilha.intercom.audio.AudioRouting
 import app.matilha.intercom.audio.FocusManager
 import app.matilha.intercom.data.Role
@@ -29,6 +34,10 @@ import app.matilha.intercom.net.ClientPhase
 import app.matilha.intercom.net.ClientSession
 import app.matilha.intercom.net.HostRelay
 import app.matilha.intercom.net.Protocol
+import java.io.File
+import kotlin.concurrent.thread
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Serviço em primeiro plano (tipo microfone): é o dono da sessão inteira —
@@ -43,6 +52,8 @@ class IntercomService : Service() {
     private var audioEngine: AudioEngine? = null
     private var hostRelay: HostRelay? = null
     private var clientSession: ClientSession? = null
+    private var recorder: ConversationRecorder? = null
+    @Volatile private var recording: Boolean = false
 
     private var role: Role = Role.WOLF
     private var phase: SessionPhase = SessionPhase.IDLE
@@ -188,6 +199,105 @@ class IntercomService : Service() {
         hostRelay?.setMicMuted(id, muted)
     fun setAllWolvesMicMuted(muted: Boolean) = hostRelay?.setAllMicMuted(muted)
 
+    /** Pasta das gravações, só no celular do líder. */
+    fun recordingsDirectory(): File {
+        val base = getExternalFilesDir(null) ?: filesDir
+        return File(base, "gravacoes")
+    }
+
+    /** Liga/desliga a gravação. Só o líder grava; todos são avisados. */
+    fun toggleRecording() {
+        if (role != Role.LEADER) return
+        if (recording) stopRecording(null) else startRecording()
+    }
+
+    private fun startRecording() {
+        val dir = recordingsDirectory()
+        val newRecorder = ConversationRecorder(
+            directory = dir,
+            freeSpaceBytes = {
+                runCatching { StatFs(dir.path).availableBytes }
+                    .getOrDefault(Long.MAX_VALUE)
+            },
+            onSpaceLow = {
+                handler.post {
+                    statusMessage =
+                        "Gravando: espaço livre abaixo de 100 MB."
+                    publishSnapshot(forceNotification = true)
+                }
+            },
+            onSpaceCritical = {
+                handler.post {
+                    stopRecording(
+                        "Gravação parada: espaço livre abaixo de 50 MB."
+                    )
+                }
+            }
+        )
+        val refusal = newRecorder.start()
+        if (refusal != null) {
+            statusMessage = refusal
+            publishSnapshot(forceNotification = true)
+            return
+        }
+        recorder = newRecorder
+        recording = true
+        statusMessage = null
+        hostRelay?.setRecordingState(true)
+        playBeep(start = true)
+        publishSnapshot(forceNotification = true)
+    }
+
+    private fun stopRecording(message: String?) {
+        if (!recording && recorder == null) return
+        recording = false
+        recorder?.stop()
+        recorder = null
+        hostRelay?.setRecordingState(false)
+        playBeep(start = false)
+        if (message != null) statusMessage = message
+        publishSnapshot(forceNotification = true)
+    }
+
+    /** Bipe curto no mesmo destino da conversa, ao ligar/desligar a gravação. */
+    private fun playBeep(start: Boolean) {
+        thread(name = "matilha-beep", isDaemon = true) {
+            runCatching {
+                val sampleRate = 16_000
+                val durationMs = 180
+                val count = sampleRate * durationMs / 1000
+                val frequency = if (start) 880.0 else 587.0
+                val samples = ShortArray(count) { i ->
+                    val envelope = 1.0 - i.toDouble() / count
+                    (sin(2 * PI * frequency * i / sampleRate) * 9000 * envelope)
+                        .toInt().toShort()
+                }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(sampleRate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(count * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(samples, 0, count)
+                track.play()
+                Thread.sleep(durationMs + 60L)
+                track.stop()
+                track.release()
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- sessão
 
     private fun startSession(newRole: Role, nickname: String, manualIp: String?) {
@@ -213,7 +323,10 @@ class IntercomService : Service() {
         val engine = AudioEngine(
             onEncodedFrame = { encoded ->
                 when (role) {
-                    Role.LEADER -> hostRelay?.sendOwnAudio(encoded)
+                    Role.LEADER -> {
+                        recorder?.feed(0, encoded)
+                        hostRelay?.sendOwnAudio(encoded)
+                    }
                     Role.WOLF -> clientSession?.sendAudio(encoded)
                 }
             },
@@ -251,6 +364,10 @@ class IntercomService : Service() {
                 onChanged = { publishSnapshot() },
                 onRemoteAudio = { senderId, sequence, encoded ->
                     lastRemoteAudioAt[senderId] = System.currentTimeMillis()
+                    // Grava mesmo se o líder estiver pausado: o grupo
+                    // continua conversando. Microfone bloqueado não
+                    // chega aqui, então não entra na gravação.
+                    recorder?.feed(senderId, encoded)
                     engine.playRemoteFrame(senderId, sequence, encoded)
                 }
             )
@@ -284,6 +401,13 @@ class IntercomService : Service() {
                 onRemoteAudio = { senderId, sequence, encoded ->
                     lastRemoteAudioAt[senderId] = System.currentTimeMillis()
                     engine.playRemoteFrame(senderId, sequence, encoded)
+                },
+                onRecordingChanged = { nowRecording ->
+                    if (recording != nowRecording) {
+                        recording = nowRecording
+                        playBeep(start = nowRecording)
+                        publishSnapshot(forceNotification = true)
+                    }
                 }
             )
             clientSession = session
@@ -309,6 +433,12 @@ class IntercomService : Service() {
     }
 
     private fun cleanupSessionOnly() {
+        if (recording || recorder != null) {
+            recording = false
+            recorder?.stop()
+            recorder = null
+            hostRelay?.setRecordingState(false)
+        }
         audioEngine?.stop()
         audioEngine = null
         hostRelay?.stop()
@@ -384,7 +514,8 @@ class IntercomService : Service() {
             pending = pending,
             selfSpeaking = selfSpeaking,
             audioDeviceName = audioRouting.currentDeviceName,
-            talkMode = audioEngine?.talkMode ?: settings.talkMode
+            talkMode = audioEngine?.talkMode ?: settings.talkMode,
+            recording = recording
         )
         SessionBus.update(snapshot)
         updateNotification(snapshot, forceNotification)
@@ -419,7 +550,7 @@ class IntercomService : Service() {
 
     private fun updateNotification(snapshot: SessionSnapshot, force: Boolean) {
         val key = "${snapshot.phase}|${snapshot.participants.size}|${snapshot.talkMode}|" +
-            "${snapshot.pending.size}"
+            "${snapshot.pending.size}|${snapshot.recording}"
         if (!force && key == lastNotificationKey) return
         lastNotificationKey = key
         val manager = getSystemService(NotificationManager::class.java)
@@ -427,7 +558,8 @@ class IntercomService : Service() {
     }
 
     private fun buildNotification(snapshot: SessionSnapshot): Notification {
-        val status = when {
+        val recordingPrefix = if (snapshot.recording) "● Gravando • " else ""
+        val status = recordingPrefix + when {
             snapshot.talkMode == TalkMode.PAUSED -> "Pausado"
             snapshot.phase == SessionPhase.LEADER_OPEN ->
                 "Matilha aberta • ${snapshot.participants.size} na conversa"

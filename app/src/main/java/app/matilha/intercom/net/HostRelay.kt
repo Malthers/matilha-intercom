@@ -41,6 +41,8 @@ class HostRelay(
     private val endpoints = HashMap<String, InetSocketAddress>() // token -> endereço
     private val endpointsLock = Any()
     private val audioSequence = AtomicInteger(0)
+    @Volatile var recordingState: Boolean = false
+        private set
     private val controlSequence = AtomicInteger(0)
 
     fun start(): Boolean {
@@ -128,6 +130,17 @@ class HostRelay(
         synchronized(endpointsLock) { endpoints.remove(member.token) }
         broadcastRoster()
         onChanged()
+    }
+
+    /** Avisa todos os lobos se a conversa está sendo gravada. */
+    fun setRecordingState(recording: Boolean) {
+        recordingState = recording
+        val payload = if (recording) "1" else "0"
+        for (member in room.members()) {
+            endpointOf(member.token)?.let {
+                sendText(Protocol.TYPE_RECORDING, payload, it)
+            }
+        }
     }
 
     fun rosterEntries(): List<Protocol.RosterEntry> {
@@ -266,6 +279,12 @@ class HostRelay(
     private fun sendWelcome(memberId: Int, to: InetSocketAddress) {
         val text = "$memberId\n" + Protocol.encodeRoster(rosterEntries())
         sendText(Protocol.TYPE_WELCOME, text, to)
+        // Quem entra ou reentra durante a gravação fica sabendo na hora.
+        sendText(
+            Protocol.TYPE_RECORDING,
+            if (recordingState) "1" else "0",
+            to
+        )
     }
 
     private fun broadcastRoster() {

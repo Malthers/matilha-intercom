@@ -6,6 +6,15 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 2.0.2 e 2.5.2 — 16/12/2026
+
+- **Gravação da conversa, só o líder**: botão de gravar apenas na tela
+  do líder; todos veem "● GRAVANDO" e ouvem um bipe ao começar e ao
+  parar, inclusive quem entra durante a gravação. Arquivo WAV só no
+  celular do líder, com tela de gravações para tocar, compartilhar e
+  apagar. Não grava com menos de 200 MB livres, avisa abaixo de
+  100 MB e para sozinho abaixo de 50 MB.
+
 ## 2.0.1 e 2.5.1 — 16/12/2026 (em teste, ainda não publicado)
 
 - **Volume individual por participante**: na lista de quem está na

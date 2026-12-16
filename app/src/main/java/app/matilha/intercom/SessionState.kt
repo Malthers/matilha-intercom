@@ -43,7 +43,9 @@ data class SessionSnapshot(
     val pending: List<PendingUi> = emptyList(),
     val selfSpeaking: Boolean = false,
     val audioDeviceName: String = "",
-    val talkMode: TalkMode = TalkMode.OPEN
+    val talkMode: TalkMode = TalkMode.OPEN,
+    /** O líder está gravando a conversa (todos veem). */
+    val recording: Boolean = false
 )
 
 /** Estado da sessão compartilhado entre o serviço e a tela. */

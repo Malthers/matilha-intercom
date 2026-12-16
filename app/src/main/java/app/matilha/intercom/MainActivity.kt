@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -39,7 +40,13 @@ import androidx.core.content.ContextCompat
 import app.matilha.intercom.data.MusicOption
 import app.matilha.intercom.data.Role
 import app.matilha.intercom.data.Settings
+import app.matilha.intercom.audio.ConversationRecorder
 import app.matilha.intercom.data.TalkMode
+import androidx.core.content.FileProvider
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Tela única do Matilha Intercom, com botões grandes para usar com luva
@@ -47,7 +54,7 @@ import app.matilha.intercom.data.TalkMode
  */
 class MainActivity : Activity() {
 
-    private enum class Screen { HOME, LEADER_SETUP, WOLF_SETUP, SESSION, HELP }
+    private enum class Screen { HOME, LEADER_SETUP, WOLF_SETUP, SESSION, HELP, RECORDINGS }
 
     private lateinit var settings: Settings
     private var screen: Screen = Screen.HOME
@@ -68,6 +75,10 @@ class MainActivity : Activity() {
     private var modeButtons = HashMap<TalkMode, Button>()
     private var musicButtons = HashMap<MusicOption, Button>()
     private var pushToTalkButton: Button? = null
+    private var recordingText: TextView? = null
+    private var recordButton: Button? = null
+    private var mediaPlayer: MediaPlayer? = null
+    }
 
     // Linhas de participantes reaproveitadas entre atualizações, para o
     // controle de volume não ser recriado no meio do deslize.
@@ -131,6 +142,7 @@ class MainActivity : Activity() {
             Screen.WOLF_SETUP -> buildWolfSetup()
             Screen.SESSION -> buildSession()
             Screen.HELP -> buildHelp()
+            Screen.RECORDINGS -> buildRecordings()
         }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(COLOR_BG)
@@ -353,6 +365,26 @@ class MainActivity : Activity() {
         root.addView(deviceText)
         selfSpeakingText = subtitle("")
         root.addView(selfSpeakingText)
+        recordingText = subtitle("")
+        recordingText?.setTextColor(COLOR_ACCENT)
+        root.addView(recordingText)
+        if (snapshot.role == Role.LEADER) {
+            // Só o líder grava. Nos lobos este botão não existe.
+            val recButton = bigButton("● Gravar conversa", accent = false) {
+                IntercomService.instance?.toggleRecording()
+            }
+            recordButton = recButton
+            root.addView(recButton)
+            root.addView(bigButton("Gravações", accent = false) {
+                showScreen(Screen.RECORDINGS)
+            })
+            root.addView(
+                small(
+                    "Ao gravar, todos veem o aviso e ouvem um bipe. A gravação " +
+                        "fica só neste celular. Combine com o grupo antes."
+                )
+            )
+        }
 
         if (snapshot.role == Role.LEADER) {
             root.addView(label("Lobos aguardando sua aprovação"))
@@ -459,6 +491,95 @@ class MainActivity : Activity() {
         return root
     }
 
+    /** Gravações salvas neste celular. Só aparece para o líder. */
+    private fun buildRecordings(): LinearLayout {
+        val root = column()
+        root.addView(screenHeader("Gravações"))
+        root.addView(
+            small(
+                "As gravações ficam só neste celular. Desinstalar o aplicativo " +
+                    "apaga as gravações."
+            )
+        )
+        val dir = IntercomService.instance?.recordingsDirectory()
+            ?: File(getExternalFilesDir(null) ?: filesDir, "gravacoes")
+        val files = dir.listFiles { file ->
+            file.isFile && file.name.endsWith(".wav")
+        }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        if (files.isEmpty()) {
+            root.addView(body("Nenhuma gravação ainda."))
+        }
+        val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR"))
+        for (file in files) {
+            root.addView(card {
+                val seconds = ConversationRecorder.durationSeconds(file)
+                val duration = "%d:%02d".format(seconds / 60, seconds % 60)
+                val sizeMb = file.length() / (1024.0 * 1024.0)
+                addView(
+                    body(
+                        "${dateFormat.format(Date(file.lastModified()))} · " +
+                            "$duration · ${"%.1f".format(sizeMb)} MB"
+                    )
+                )
+                val buttons = row()
+                buttons.addView(smallButton("Tocar", accent = true) {
+                    playRecording(file)
+                })
+                buttons.addView(smallButton("Compartilhar", accent = false) {
+                    shareRecording(file)
+                })
+                buttons.addView(smallButton("Apagar", accent = false) {
+                    stopPlayback()
+                    file.delete()
+                    showScreen(Screen.RECORDINGS)
+                })
+                addView(buttons)
+            })
+        }
+        root.addView(bigButton("Voltar", accent = true) {
+            stopPlayback()
+            showScreen(Screen.SESSION)
+        })
+        return root
+    }
+
+    private fun playRecording(file: File) {
+        stopPlayback()
+        runCatching {
+            mediaPlayer = MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                setOnCompletionListener { stopPlayback() }
+                prepare()
+                start()
+            }
+        }.onFailure {
+            Toast.makeText(this, "Não consegui tocar esta gravação.", Toast.LENGTH_SHORT)
+                .show()
+        }
+    }
+
+    private fun stopPlayback() {
+        runCatching { mediaPlayer?.stop() }
+        runCatching { mediaPlayer?.release() }
+        mediaPlayer = null
+    }
+
+    private fun shareRecording(file: File) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "audio/wav"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Compartilhar gravação"))
+        }.onFailure {
+            Toast.makeText(this, "Não consegui compartilhar.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun buildHelp(): LinearLayout {
         val root = column()
         root.addView(screenHeader("Ajuda"))
@@ -496,6 +617,12 @@ class MainActivity : Activity() {
         selfSpeakingText?.setTextColor(
             if (snapshot.selfSpeaking) COLOR_LIME else COLOR_MUTED
         )
+        recordingText?.text = if (snapshot.recording) "● GRAVANDO" else ""
+        recordButton?.text = if (snapshot.recording) {
+            "■ Parar gravação"
+        } else {
+            "● Gravar conversa"
+        }
 
         pendingContainer?.let { container ->
             container.removeAllViews()
@@ -1134,6 +1261,15 @@ class MainActivity : Activity() {
             escutar (compartilhamento de áudio), mas só UM microfone fala
             pelo grupo: o do fone escolhido pelo Android. Para a garupa
             falar também, ela entra com o celular dela na matilha.
+
+            GRAVAÇÃO (SÓ O LÍDER)
+
+            Só o líder pode gravar a conversa, pelo botão na tela dele.
+            Ao gravar, todos veem "GRAVANDO" e ouvem um bipe; quem entrar
+            durante a gravação também fica sabendo. A gravação fica só no
+            celular do líder, nada vai para servidor. Combine com o grupo
+            antes de gravar e confira a legislação local. Desinstalar o
+            aplicativo apaga as gravações.
 
             VOLUME DE CADA PESSOA
 

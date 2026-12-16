@@ -29,7 +29,8 @@ class ClientSession(
     private val manualLeaderIp: String?,
     private val onPhaseChanged: (ClientPhase, String?) -> Unit,
     private val onRosterChanged: (List<Protocol.RosterEntry>, Int) -> Unit,
-    private val onRemoteAudio: (senderId: Int, sequence: Int, encoded: ByteArray) -> Unit
+    private val onRemoteAudio: (senderId: Int, sequence: Int, encoded: ByteArray) -> Unit,
+    private val onRecordingChanged: (Boolean) -> Unit = {}
 ) {
     @Volatile
     var phase: ClientPhase = ClientPhase.SEARCHING
@@ -195,6 +196,9 @@ class ClientSession(
                 }
                 Protocol.TYPE_ROSTER -> {
                     onRosterChanged(Protocol.decodeRoster(packet.payloadText()), selfId)
+                }
+                Protocol.TYPE_RECORDING -> {
+                    onRecordingChanged(packet.payloadText().trim() == "1")
                 }
                 Protocol.TYPE_PING -> {
                     leaderAddress?.let { send(Protocol.TYPE_PONG, ByteArray(0), it) }

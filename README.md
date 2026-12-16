@@ -28,8 +28,8 @@ a garupa e com os amigos no rolê sem depender de sinal de celular.
 
 Baixe o APK na página de **Releases** deste repositório e instale no
 Android 8.0 ou mais novo (é preciso permitir a instalação de aplicativos
-de fora da Play Store). Versões atuais: **v2.0.1** (edição normal, limite de 6 pessoas) e
-**v2.5.1** (edição sem limite). Correções da linha anterior: v1.0.1 e
+de fora da Play Store). Versões atuais: **v2.0.2** (edição normal, limite de 6 pessoas) e
+**v2.5.2** (edição sem limite). Correções da linha anterior: v1.0.1 e
 v1.5.1.
 
 ## Novidades desta versão
@@ -91,7 +91,10 @@ gravação.
 - **Reconexão automática**: quem fica para trás e volta ao alcance entra
   de novo sem pedir aprovação.
 - **Leve**: cerca de 2 MB, funciona em praticamente qualquer Android 8+.
-- **Privado**: nada é gravado, não há servidor nem login.
+- **Gravação opcional, só o líder**: o líder pode gravar a conversa;
+  todos veem o aviso "GRAVANDO" e ouvem um bipe. A gravação fica só no
+  celular do líder.
+- **Privado**: não há servidor nem login; nada sai da rede do hotspot.
 
 ## Perguntas frequentes
 
@@ -127,8 +130,10 @@ só algumas pessoas falando ou liberar todos.
 
 ### A conversa é gravada ou enviada para algum servidor?
 
-Não. Não há conta, servidor nem gravação. A voz anda só entre os
-celulares do grupo, na rede do hotspot.
+Não há conta nem servidor: a voz anda só entre os celulares do grupo,
+na rede do hotspot. A gravação é opcional e só o líder pode iniciar;
+quando ele grava, todos veem "GRAVANDO" na tela e ouvem um bipe, e o
+arquivo fica só no celular do líder.
 
 ## Limitações honestas
 
