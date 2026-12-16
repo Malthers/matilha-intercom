@@ -6,6 +6,18 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 2.0.1 e 2.5.1 — 16/12/2026 (em teste, ainda não publicado)
+
+- **Volume individual por participante**: na lista de quem está na
+  matilha, cada pessoa tem um controle de volume de **0% a 200%**
+  (padrão 100%, toque longo volta para 100%) e um botão
+  **"Silenciar só para mim"**. Vale só no seu celular — não muda o
+  que os outros ouvem nem o repasse do líder — e o ajuste fica
+  guardado pelo apelido, voltando quando a pessoa reconectar.
+- A mistura de vozes ganhou um limitador suave: dois lobos a 200%
+  falando juntos não estouram a soma.
+- 2.0.1 é a edição normal (limite de 6 pessoas) e 2.5.1 a sem limite.
+
 ## 2.0.0 e 2.5.0 — 16/12/2026
 
 - **Duas edições do mesmo código**: edição normal **2.0.0**, limitada a

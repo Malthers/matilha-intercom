@@ -14,6 +14,7 @@ import android.media.MediaRecorder
 import android.os.Process
 import app.matilha.intercom.data.TalkMode
 import java.util.TreeMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -24,14 +25,15 @@ import kotlin.concurrent.thread
  *   Modos Aberto (VAD com pré-roll), Apertar para falar e Pausado
  *   (pausado não captura nada).
  * - Reprodução: um AudioTrack só, jitter buffer por remetente
- *   (~60-100 ms) e mistura das vozes com saturação. Quem falou nunca
- *   recebe a própria voz de volta: isso é garantido na rede, e aqui só
- *   chegam quadros dos outros.
+ *   (~60-100 ms) e mistura das vozes com ganho individual por
+ *   remetente (0% a 200%, só neste aparelho) e limitador suave.
+ *   Quem falou nunca recebe a própria voz de volta: isso é garantido
+ *   na rede, e aqui só chegam quadros dos outros.
  */
 class AudioEngine(
     private val onEncodedFrame: (ByteArray) -> Unit,
     private val onSelfSpeaking: (Boolean) -> Unit,
-    private val onRemoteAudioActive: () -> Unit
+    private val onRemoteAudioActive: (Int, Int) -> Unit
 ) {
     private val codec: Codec = MuLawCodec()
     private val vad = Vad()
@@ -77,6 +79,15 @@ class AudioEngine(
     private val senderBuffers = HashMap<Int, SenderBuffer>()
     private val bufferLock = Any()
 
+    // Ganho individual de reprodução por remetente (0 a 200; 0 também é
+    // o "silenciar só para mim"). Só afeta o que este aparelho ouve:
+    // não muda o repasse do líder nem o que os outros escutam.
+    private val senderGainPercent = ConcurrentHashMap<Int, Int>()
+
+    fun setSenderGainPercent(senderId: Int, percent: Int) {
+        senderGainPercent[senderId] = percent.coerceIn(0, 200)
+    }
+
     fun start() {
         if (!running.compareAndSet(false, true)) return
         startPlayer()
@@ -94,6 +105,7 @@ class AudioEngine(
         runCatching { audioTrack?.release() }
         audioTrack = null
         synchronized(bufferLock) { senderBuffers.clear() }
+        senderGainPercent.clear()
         onSelfSpeaking(false)
     }
 
@@ -112,11 +124,27 @@ class AudioEngine(
                 buffer.frames.pollFirstEntry()
             }
         }
-        onRemoteAudioActive()
+        onRemoteAudioActive(senderId, voiceLevelOf(pcm))
+    }
+
+    /** Nível da voz do quadro: 0 parado, 1 baixo, 2 médio, 3 alto. */
+    private fun voiceLevelOf(pcm: ShortArray): Int {
+        var peak = 0
+        for (sample in pcm) {
+            val magnitude = if (sample < 0) -sample.toInt() else sample.toInt()
+            if (magnitude > peak) peak = magnitude
+        }
+        return when {
+            peak >= 18_000 -> 3
+            peak >= 8_000 -> 2
+            peak >= 2_000 -> 1
+            else -> 0
+        }
     }
 
     fun clearSender(senderId: Int) {
         synchronized(bufferLock) { senderBuffers.remove(senderId) }
+        senderGainPercent.remove(senderId)
     }
 
     // ---------------------------------------------------------------- captura
@@ -251,29 +279,28 @@ class AudioEngine(
             runCatching { track.setPreferredDevice(preferredOutputDevice) }
             runCatching { track.play() }
 
+            // Buffers reaproveitados: nada é alocado por quadro aqui.
+            val accumulator = IntArray(FRAME_SAMPLES)
             val mix = ShortArray(FRAME_SAMPLES)
             var nextTick = System.nanoTime()
             while (running.get()) {
-                // Mistura um quadro de cada remetente ativo.
-                mix.fill(0)
-                var anyFrame = false
+                // Mistura um quadro de cada remetente ativo, cada um com
+                // seu ganho individual (padrão 100%; 0 = silenciado para
+                // mim). A soma é em inteiros largos e o fechamento
+                // aplica o volume do grupo e o limitador suave.
+                accumulator.fill(0)
+                var anyAudibleFrame = false
                 synchronized(bufferLock) {
-                    for (buffer in senderBuffers.values) {
+                    for ((senderId, buffer) in senderBuffers) {
                         val frame = nextFrame(buffer) ?: continue
-                        anyFrame = true
-                        for (i in mix.indices) {
-                            val sample = if (i < frame.size) frame[i].toInt() else 0
-                            mix[i] = (mix[i].toInt() + sample)
-                                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                                .toShort()
-                        }
+                        val gain = senderGainPercent[senderId] ?: 100
+                        if (gain == 0) continue
+                        anyAudibleFrame = true
+                        VoiceMixer.mixInto(accumulator, frame, gain)
                     }
                 }
-                if (anyFrame && talkMode != TalkMode.PAUSED) {
-                    val gain = volumePercent.coerceIn(0, 100) / 100f
-                    if (gain < 1f) {
-                        for (i in mix.indices) mix[i] = (mix[i] * gain).toInt().toShort()
-                    }
+                if (anyAudibleFrame && talkMode != TalkMode.PAUSED) {
+                    VoiceMixer.finalize(accumulator, mix, volumePercent)
                     runCatching { track.write(mix, 0, mix.size) }
                 } else {
                     // Silêncio: mantém o ritmo de 20 ms sem ocupar a CPU.

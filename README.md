@@ -28,8 +28,8 @@ a garupa e com os amigos no rolê sem depender de sinal de celular.
 
 Baixe o APK na página de **Releases** deste repositório e instale no
 Android 8.0 ou mais novo (é preciso permitir a instalação de aplicativos
-de fora da Play Store). Versões atuais: **v2.0.0** (edição normal, limite de 6 pessoas) e
-**v2.5.0** (edição sem limite). Correções da linha anterior: v1.0.1 e
+de fora da Play Store). Versões atuais: **v2.0.1** (edição normal, limite de 6 pessoas) e
+**v2.5.1** (edição sem limite). Correções da linha anterior: v1.0.1 e
 v1.5.1.
 
 ## Novidades desta versão
@@ -84,6 +84,8 @@ gravação.
   também funciona.
 - **Três modos de conversa**: Aberto (microfone abre ao falar, com
   detecção de voz), Apertar para falar e Pausado.
+- **Volume de cada pessoa**: ajuste de 0% a 200% e "silenciar só para
+  mim" por participante, só no seu celular e guardado pelo apelido.
 - **Música junto**: o Spotify ou outro aplicativo de música pode reduzir
   o volume ou pausar quando alguém fala, e volta sozinho depois.
 - **Reconexão automática**: quem fica para trás e volta ao alcance entra

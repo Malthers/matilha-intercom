@@ -23,7 +23,13 @@ data class ParticipantUi(
     val speaking: Boolean,
     val isSelf: Boolean,
     val isLeader: Boolean,
-    val micMuted: Boolean = false
+    val micMuted: Boolean = false,
+    /** Volume desta pessoa só neste aparelho: 0..200%. */
+    val volumePercent: Int = 100,
+    /** Silenciada só para mim, neste aparelho. */
+    val mutedForMe: Boolean = false,
+    /** Nível da voz agora: 0 parado, 1 baixo, 2 médio, 3 alto. */
+    val voiceLevel: Int = 0
 )
 
 data class PendingUi(val token: String, val nickname: String)

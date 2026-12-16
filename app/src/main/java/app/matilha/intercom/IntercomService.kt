@@ -53,6 +53,8 @@ class IntercomService : Service() {
     private var lastNonPausedMode: TalkMode = TalkMode.OPEN
 
     private val lastRemoteAudioAt = HashMap<Int, Long>()
+    private val lastRemoteLevel = HashMap<Int, Int>()
+    @Volatile private var lastParticipants: List<ParticipantUi> = emptyList()
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -152,6 +154,33 @@ class IntercomService : Service() {
         }
     }
 
+    /**
+     * Volume individual (0% a 200%) e "silenciar só para mim", por
+     * apelido. É só neste aparelho: persiste para quando a pessoa
+     * voltar, e não muda o repasse do líder nem o que os outros ouvem.
+     */
+    fun setParticipantVolumePercent(nickname: String, percent: Int) {
+        settings.participantVolumes.setPercent(nickname, percent)
+        syncSenderGains(lastParticipants)
+    }
+
+    fun setParticipantMutedForMe(nickname: String, muted: Boolean) {
+        settings.participantVolumes.setMutedForMe(nickname, muted)
+        syncSenderGains(lastParticipants)
+    }
+
+    /** Aplica no motor de áudio o ganho guardado de cada participante. */
+    private fun syncSenderGains(participants: List<ParticipantUi>) {
+        val engine = audioEngine ?: return
+        for (participant in participants) {
+            if (participant.isSelf) continue
+            engine.setSenderGainPercent(
+                participant.id,
+                settings.participantVolumes.effectivePercentFor(participant.nickname)
+            )
+        }
+    }
+
     fun acceptWolf(token: String) = hostRelay?.accept(token)
     fun rejectWolf(token: String) = hostRelay?.rejectPending(token)
     fun removeParticipant(id: Int) = hostRelay?.removeMember(id)
@@ -171,6 +200,8 @@ class IntercomService : Service() {
         wolfRoster = emptyList()
         wolfSelfId = -1
         lastRemoteAudioAt.clear()
+        lastRemoteLevel.clear()
+        lastParticipants = emptyList()
 
         val mode = settings.talkMode
         if (mode != TalkMode.PAUSED) lastNonPausedMode = mode
@@ -190,7 +221,16 @@ class IntercomService : Service() {
                 selfSpeaking = speaking
                 publishSnapshot()
             },
-            onRemoteAudioActive = { focusManager.onRemoteVoice() }
+            onRemoteAudioActive = { senderId, voiceLevel ->
+                lastRemoteLevel[senderId] = voiceLevel
+                // Quem está silenciado só para mim (ou em 0%) não abaixa
+                // nem pausa a música deste aparelho.
+                val nickname = lastParticipants
+                    .firstOrNull { it.id == senderId && !it.isSelf }?.nickname
+                val audible = nickname == null ||
+                    settings.participantVolumes.effectivePercentFor(nickname) > 0
+                if (audible) focusManager.onRemoteVoice()
+            }
         )
         engine.talkMode = mode
         engine.sensitivity = settings.sensitivity
@@ -301,7 +341,12 @@ class IntercomService : Service() {
                     speaking = if (entry.id == 0) selfSpeaking else isSpeaking(entry.id),
                     isSelf = entry.id == 0,
                     isLeader = entry.id == 0,
-                    micMuted = entry.micMuted
+                    micMuted = entry.micMuted,
+                    volumePercent = settings.participantVolumes.percentFor(entry.nickname),
+                    mutedForMe = settings.participantVolumes.isMutedForMe(entry.nickname),
+                    voiceLevel = if (isSpeaking(entry.id)) {
+                        lastRemoteLevel[entry.id] ?: 0
+                    } else 0
                 )
             } ?: emptyList()
             pending = relay?.room?.pendingList()?.map { PendingUi(it.token, it.nickname) }
@@ -315,11 +360,20 @@ class IntercomService : Service() {
                     speaking = if (entry.id == wolfSelfId) selfSpeaking else isSpeaking(entry.id),
                     isSelf = entry.id == wolfSelfId,
                     isLeader = entry.id == 0,
-                    micMuted = entry.micMuted
+                    micMuted = entry.micMuted,
+                    volumePercent = settings.participantVolumes.percentFor(entry.nickname),
+                    mutedForMe = settings.participantVolumes.isMutedForMe(entry.nickname),
+                    voiceLevel = if (isSpeaking(entry.id)) {
+                        lastRemoteLevel[entry.id] ?: 0
+                    } else 0
                 )
             }
             pending = emptyList()
         }
+
+        // Quem (re)entra já recebe o volume guardado pelo apelido.
+        lastParticipants = participants
+        syncSenderGains(participants)
 
         val snapshot = SessionSnapshot(
             active = true,

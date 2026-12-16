@@ -61,9 +61,25 @@ class MainActivity : Activity() {
     private var selfSpeakingText: TextView? = null
     private var pendingContainer: LinearLayout? = null
     private var participantsContainer: LinearLayout? = null
+    // Linhas de participantes reaproveitadas: reconstruir a cada atualização
+    // impediria arrastar o controle de volume individual.
+    private var participantRowsSignature: String = ""
+    private val participantNameTexts = HashMap<Int, TextView>()
     private var modeButtons = HashMap<TalkMode, Button>()
     private var musicButtons = HashMap<MusicOption, Button>()
     private var pushToTalkButton: Button? = null
+
+    // Linhas de participantes reaproveitadas entre atualizações, para o
+    // controle de volume não ser recriado no meio do deslize.
+    private class ParticipantRow(
+        val nickname: String,
+        val nameText: TextView,
+        val volumeLabel: TextView?,
+        val volumeSlider: SeekBar?,
+        val muteButton: Button?
+    )
+
+    private val participantRows = HashMap<Int, ParticipantRow>()
 
     private val sessionListener: (SessionSnapshot) -> Unit = { snapshot ->
         runOnUiThread { onSnapshot(snapshot) }
@@ -107,6 +123,7 @@ class MainActivity : Activity() {
         modeButtons.clear()
         musicButtons.clear()
         pushToTalkButton = null
+        participantRows.clear()
 
         val content = when (newScreen) {
             Screen.HOME -> buildHome()
@@ -360,7 +377,15 @@ class MainActivity : Activity() {
                 )
             )
         }
+        root.addView(
+            small(
+                "O volume de cada pessoa é só no seu celular: ajustar aqui " +
+                    "não muda o que os outros ouvem. Toque longo no controle " +
+                    "volta para 100%."
+            )
+        )
         participantsContainer = column(compact = true)
+        participantRowsSignature = ""
         root.addView(participantsContainer)
 
         root.addView(label("Modo de conversa"))
@@ -493,39 +518,26 @@ class MainActivity : Activity() {
         }
 
         participantsContainer?.let { container ->
-            container.removeAllViews()
-            if (snapshot.participants.isEmpty()) {
-                container.addView(small("Ainda ninguém por aqui."))
+            // Só reconstrói as linhas quando a lista muda de verdade;
+            // falando/nível de voz atualizam só o texto do nome.
+            val signature = snapshot.role.name + "|" + snapshot.participants.joinToString(",") {
+                "${it.id}:${it.nickname}:${it.isSelf}:${it.isLeader}:${it.micMuted}:${it.connected}"
+            }
+            if (signature != participantRowsSignature) {
+                participantRowsSignature = signature
+                participantNameTexts.clear()
+                participantRows.clear()
+                container.removeAllViews()
+                if (snapshot.participants.isEmpty()) {
+                    container.addView(small("Ainda ninguém por aqui."))
+                }
+                for (participant in snapshot.participants) {
+                    container.addView(participantCard(snapshot, participant))
+                }
             }
             for (participant in snapshot.participants) {
-                container.addView(card {
-                    val tags = buildString {
-                        if (participant.isLeader) append(" · líder")
-                        if (participant.isSelf) append(" (você)")
-                        if (participant.micMuted) append(" · microfone bloqueado")
-                        if (!participant.connected) append(" — fora do alcance")
-                    }
-                    val speakingMark = if (participant.speaking) "● " else ""
-                    addView(body("$speakingMark${participant.nickname}$tags"))
-                    if (snapshot.role == Role.LEADER && !participant.isSelf) {
-                        val buttons = row()
-                        buttons.addView(
-                            smallButton(
-                                if (participant.micMuted) "Liberar microfone"
-                                else "Bloquear microfone",
-                                accent = participant.micMuted
-                            ) {
-                                IntercomService.instance?.setParticipantMicMuted(
-                                    participant.id, !participant.micMuted
-                                )
-                            }
-                        )
-                        buttons.addView(smallButton("Remover", accent = false) {
-                            IntercomService.instance?.removeParticipant(participant.id)
-                        })
-                        addView(buttons)
-                    }
-                })
+                participantNameTexts[participant.id]?.text =
+                    participantTitle(participant)
             }
         }
 
@@ -537,6 +549,159 @@ class MainActivity : Activity() {
         }
         pushToTalkButton?.visibility =
             if (snapshot.talkMode == TalkMode.PUSH_TO_TALK) View.VISIBLE else View.GONE
+    }
+
+    private fun participantTitle(participant: ParticipantUi): String {
+        val tags = buildString {
+            if (participant.isLeader) append(" · líder")
+            if (participant.isSelf) append(" (você)")
+            if (participant.micMuted) append(" · microfone bloqueado")
+            if (!participant.connected) append(" — fora do alcance")
+        }
+        val level = when (participant.voiceLevel) {
+            1 -> " ▂"
+            2 -> " ▂▄"
+            3 -> " ▂▄▆"
+            else -> ""
+        }
+        val speakingMark = if (participant.speaking) "● " else ""
+        return "$speakingMark${participant.nickname}$tags$level"
+    }
+
+    /**
+     * Linha de um participante: apelido, quem está falando e, para os
+     * outros (você não ouve a própria voz), volume individual de 0% a
+     * 200% e "silenciar só para mim". Tudo só neste aparelho, guardado
+     * pelo apelido.
+     */
+    private fun participantCard(
+        snapshot: SessionSnapshot,
+        participant: ParticipantUi
+    ): LinearLayout {
+        val nameText = body(participantTitle(participant))
+        participantNameTexts[participant.id] = nameText
+        var volumeLabel: TextView? = null
+        var volumeSlider: SeekBar? = null
+        var muteButton: Button? = null
+
+        val cardView = card {
+            addView(nameText)
+            if (!participant.isSelf) {
+                val volumes = settings.participantVolumes
+                val label = small(
+                    volumeLabelText(volumes.percentFor(participant.nickname))
+                )
+                volumeLabel = label
+                addView(label)
+                val slider = SeekBar(this@MainActivity).apply {
+                    max = 200
+                    progress = volumes.percentFor(participant.nickname)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(4) }
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(
+                            seekBar: SeekBar?,
+                            progress: Int,
+                            fromUser: Boolean
+                        ) {
+                            if (fromUser) {
+                                applyParticipantVolume(participant.nickname, progress)
+                            }
+                        }
+
+                        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                        override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                    })
+                    setOnLongClickListener {
+                        applyParticipantVolume(participant.nickname, 100)
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Volume de ${participant.nickname} voltou para 100%.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        true
+                    }
+                }
+                volumeSlider = slider
+                addView(slider)
+                val mute = smallButton("", accent = false) {
+                    val nowMuted = !settings.participantVolumes
+                        .isMutedForMe(participant.nickname)
+                    applyParticipantMutedForMe(participant.nickname, nowMuted)
+                }
+                muteButton = mute
+                val muteRow = row()
+                muteRow.addView(mute)
+                addView(muteRow)
+                styleMuteButton(mute, volumes.isMutedForMe(participant.nickname))
+            }
+            if (snapshot.role == Role.LEADER && !participant.isSelf) {
+                val buttons = row()
+                buttons.addView(
+                    smallButton(
+                        if (participant.micMuted) "Liberar microfone"
+                        else "Bloquear microfone",
+                        accent = participant.micMuted
+                    ) {
+                        IntercomService.instance?.setParticipantMicMuted(
+                            participant.id, !participant.micMuted
+                        )
+                    }
+                )
+                buttons.addView(smallButton("Remover", accent = false) {
+                    IntercomService.instance?.removeParticipant(participant.id)
+                })
+                addView(buttons)
+            }
+        }
+        participantRows[participant.id] =
+            ParticipantRow(participant.nickname, nameText, volumeLabel, volumeSlider, muteButton)
+        return cardView
+    }
+
+    private fun volumeLabelText(percent: Int): String =
+        "Volume só para mim: $percent%"
+
+    private fun styleMuteButton(button: Button, muted: Boolean) {
+        button.text = if (muted) {
+            "🔇 Silenciado só para mim — toque para ouvir"
+        } else {
+            "Silenciar só para mim"
+        }
+        button.background = rounded(if (muted) COLOR_ACCENT else COLOR_BG, dp(12))
+        button.setTextColor(if (muted) Color.BLACK else COLOR_TEXT)
+    }
+
+    private fun applyParticipantVolume(nickname: String, percent: Int) {
+        val service = IntercomService.instance
+        if (service != null) {
+            service.setParticipantVolumePercent(nickname, percent)
+        } else {
+            settings.participantVolumes.setPercent(nickname, percent)
+        }
+        // Apelidos iguais compartilham o ajuste: reflete nas outras linhas.
+        for (row in participantRows.values) {
+            if (row.nickname.equals(nickname, ignoreCase = true)) {
+                row.volumeSlider?.progress = percent
+                row.volumeLabel?.text = volumeLabelText(percent)
+            }
+        }
+    }
+
+    private fun applyParticipantMutedForMe(nickname: String, muted: Boolean) {
+        val service = IntercomService.instance
+        if (service != null) {
+            service.setParticipantMutedForMe(nickname, muted)
+        } else {
+            settings.participantVolumes.setMutedForMe(nickname, muted)
+        }
+        for (row in participantRows.values) {
+            if (row.nickname.equals(nickname, ignoreCase = true)) {
+                row.muteButton?.let { styleMuteButton(it, muted) }
+            }
+        }
     }
 
     // -------------------------------------------------------------- permissões
@@ -969,6 +1134,20 @@ class MainActivity : Activity() {
             escutar (compartilhamento de áudio), mas só UM microfone fala
             pelo grupo: o do fone escolhido pelo Android. Para a garupa
             falar também, ela entra com o celular dela na matilha.
+
+            VOLUME DE CADA PESSOA
+
+            Na lista de quem está na matilha, cada pessoa tem um controle
+            de volume só seu, de 0% a 200%, e um botão "Silenciar só para
+            mim". Isso vale só no seu celular: não muda o que os outros
+            ouvem, e o ajuste fica guardado pelo apelido, então volta
+            quando a pessoa reconectar. Toque longo no controle volta
+            para 100%.
+
+            Dois avisos honestos: aumentar o volume de um microfone muito
+            baixo também aumenta o ruído dele; e microfone estourado
+            (distorcido na origem) não se corrige baixando o volume — o
+            som fica menor, mas a distorção continua.
 
             PRIVACIDADE
 

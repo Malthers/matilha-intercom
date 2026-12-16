@@ -55,6 +55,29 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString(KEY_MANUAL_IP, value).apply()
 
     /**
+     * Volume individual de cada participante (0% a 200%) e "silenciar só
+     * para mim", por apelido. Só vale neste aparelho: nada é enviado
+     * aos outros nem muda o que eles ouvem.
+     */
+    val participantVolumes: ParticipantVolumes by lazy {
+        ParticipantVolumes(object : ParticipantVolumes.Prefs {
+            override fun getInt(key: String, default: Int): Int =
+                prefs.getInt(key, default)
+
+            override fun putInt(key: String, value: Int) {
+                prefs.edit().putInt(key, value).apply()
+            }
+
+            override fun getBoolean(key: String, default: Boolean): Boolean =
+                prefs.getBoolean(key, default)
+
+            override fun putBoolean(key: String, value: Boolean) {
+                prefs.edit().putBoolean(key, value).apply()
+            }
+        })
+    }
+
+    /**
      * Token aleatório e permanente deste aparelho. É ele que permite ao líder
      * reconhecer um lobo já aceito quando ele cai do alcance e volta, sem
      * pedir aprovação de novo. Não identifica a pessoa fora do grupo.
