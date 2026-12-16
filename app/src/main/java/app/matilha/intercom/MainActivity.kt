@@ -88,6 +88,7 @@ class MainActivity : Activity() {
     private var ajustesContainer: LinearLayout? = null
     private var tabButtons = ArrayList<Button>()
     private val participantAvatars = HashMap<Int, TextView>()
+    private val participantStatus = HashMap<Int, ParticipantStatusView>()
     private var sessionCountText: TextView? = null
     private var mediaPlayer: MediaPlayer? = null
     private var playingFile: File? = null
@@ -158,6 +159,7 @@ class MainActivity : Activity() {
         pushToTalkButton = null
         participantRows.clear()
         participantAvatars.clear()
+        participantStatus.clear()
         tabButtons.clear()
         conversaContainer = null
         ajustesContainer = null
@@ -957,6 +959,9 @@ class MainActivity : Activity() {
                     participantTitle(participant)
                 participantAvatars[participant.id]?.background =
                     avatarBackground(participant.nickname, participant.speaking)
+                participantStatus[participant.id]?.update(
+                    participant.batteryPercent, participant.signalDbm
+                )
             }
         }
 
@@ -976,17 +981,6 @@ class MainActivity : Activity() {
             if (participant.isSelf) append(" (você)")
             if (participant.micMuted) append(" · microfone bloqueado")
             if (!participant.connected) append(" — fora do alcance")
-            if (participant.batteryPercent >= 0) {
-                append(" · 🔋${participant.batteryPercent}%")
-            }
-            if (participant.signalDbm != 0) {
-                val bars = when {
-                    participant.signalDbm >= -55 -> "▂▄▆ forte"
-                    participant.signalDbm >= -70 -> "▂▄ médio"
-                    else -> "▂ fraco"
-                }
-                append(" · $bars")
-            }
         }
         val level = when (participant.voiceLevel) {
             1 -> " ▂"
@@ -1062,6 +1056,10 @@ class MainActivity : Activity() {
                 }
             }
             addView(head)
+            val statusView = ParticipantStatusView(this@MainActivity)
+            statusView.update(participant.batteryPercent, participant.signalDbm)
+            participantStatus[participant.id] = statusView
+            addView(statusView)
             addView(controls)
             if (!participant.isSelf) {
                 val volumes = settings.participantVolumes
@@ -1137,6 +1135,111 @@ class MainActivity : Activity() {
         participantRows[participant.id] =
             ParticipantRow(participant.nickname, nameText, volumeLabel, volumeSlider, muteButton)
         return cardView
+    }
+
+    /**
+     * Bateria e sinal desenhados à mão, no visual do aplicativo:
+     * pilha com nível colorido e barrinhas de sinal. Nada de emoji.
+     */
+    private class ParticipantStatusView(context: android.content.Context) :
+        View(context) {
+        private var batteryPercent: Int = -1
+        private var signalDbm: Int = 0
+        private val density = resources.displayMetrics.density
+        private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * density
+            color = Color.parseColor("#8A938E")
+        }
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#A7B0AA")
+            textSize = 13f * density
+        }
+        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (30 * density).toInt()
+            ).apply { marginStart = (60 * density).toInt() }
+        }
+
+        fun update(battery: Int, signal: Int) {
+            if (battery == batteryPercent && signal == signalDbm) return
+            batteryPercent = battery
+            signalDbm = signal
+            visibility = if (battery < 0 && signal == 0) GONE else VISIBLE
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            var x = 0f
+            val midY = height / 2f
+            if (batteryPercent >= 0) {
+                val w = 30f * density
+                val h = 15f * density
+                val top = midY - h / 2
+                val radius = 4f * density
+                canvas.drawRoundRect(x, top, x + w, top + h, radius, radius, outlinePaint)
+                // Polo da pilha.
+                fillPaint.color = Color.parseColor("#8A938E")
+                canvas.drawRoundRect(
+                    x + w + 1.5f * density, midY - 4f * density,
+                    x + w + 4.5f * density, midY + 4f * density,
+                    2f * density, 2f * density, fillPaint
+                )
+                // Nível, com a cor do estado.
+                fillPaint.color = when {
+                    batteryPercent > 50 -> Color.parseColor("#A3E635")
+                    batteryPercent > 20 -> Color.parseColor("#F5B041")
+                    else -> Color.parseColor("#F0524F")
+                }
+                val innerW = (w - 5f * density) * batteryPercent / 100f
+                if (innerW > 0) {
+                    canvas.drawRoundRect(
+                        x + 2.5f * density, top + 2.5f * density,
+                        x + 2.5f * density + innerW, top + h - 2.5f * density,
+                        2.5f * density, 2.5f * density, fillPaint
+                    )
+                }
+                x += w + 10f * density
+                val label = "$batteryPercent%"
+                canvas.drawText(label, x, midY + 4.5f * density, textPaint)
+                x += textPaint.measureText(label) + 18f * density
+            }
+            if (signalDbm != 0) {
+                val filled = when {
+                    signalDbm >= -55 -> 4
+                    signalDbm >= -65 -> 3
+                    signalDbm >= -75 -> 2
+                    else -> 1
+                }
+                val barW = 4f * density
+                val gap = 3f * density
+                val base = midY + 8f * density
+                for (i in 0 until 4) {
+                    val barH = (5 + i * 4) * density
+                    barPaint.color = if (i < filled) {
+                        Color.parseColor("#A3E635")
+                    } else {
+                        Color.parseColor("#3A3F3C")
+                    }
+                    val left = x + i * (barW + gap)
+                    canvas.drawRoundRect(
+                        left, base - barH, left + barW, base,
+                        2f * density, 2f * density, barPaint
+                    )
+                }
+                x += 4 * (barW + gap) + 8f * density
+                val label = when (filled) {
+                    4, 3 -> "sinal forte"
+                    2 -> "sinal médio"
+                    else -> "sinal fraco"
+                }
+                canvas.drawText(label, x, midY + 4.5f * density, textPaint)
+            }
+        }
     }
 
     private fun volumeLabelText(percent: Int): String =

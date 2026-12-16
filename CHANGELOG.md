@@ -6,6 +6,12 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 3.0.1 e 3.5.1 — 16/12/2026
+
+- Bateria e sinal dos participantes com **indicadores desenhados no
+  visual do aplicativo** (pilha com nível colorido e barrinhas de
+  sinal), sem emoji.
+
 ## 3.0.0 e 3.5.0 — 16/12/2026
 
 - **Visual novo**: identidade própria (lobo geométrico de perfil, textura
