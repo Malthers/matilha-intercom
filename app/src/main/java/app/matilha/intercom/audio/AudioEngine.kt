@@ -37,6 +37,7 @@ class AudioEngine(
 ) {
     private val codec: Codec = MuLawCodec()
     private val vad = Vad()
+    private val voiceFilter = VoiceFilter()
 
     @Volatile var talkMode: TalkMode = TalkMode.OPEN
     @Volatile var pushToTalkPressed: Boolean = false
@@ -215,6 +216,8 @@ class AudioEngine(
                     continue
                 }
                 val pcm = if (read == FRAME_SAMPLES) frame.copyOf() else frame.copyOf(read)
+                // Qualidade de voz: corta grave de vento/motor e nivela.
+                voiceFilter.process(pcm)
                 val encoded = codec.encode(pcm)
 
                 val transmit = when (talkMode) {

@@ -6,6 +6,12 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 3.0.3 e 3.5.3 — 16/12/2026
+
+- **Qualidade de voz**: corta o grave do vento e do motor (passa-alta
+  de 120 Hz), nivela quem fala baixo ou alto e limita picos para a voz
+  não estourar. Sem biblioteca nova, custo de bateria desprezível.
+
 ## 3.0.2 e 3.5.2 — 16/12/2026
 
 - **Aviso de alcance**: quando alguém sai do alcance, dois bipes graves
