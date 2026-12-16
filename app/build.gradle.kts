@@ -15,8 +15,8 @@ android {
         applicationId = "app.matilha.intercom"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20503
-        versionName = "2.5.3"
+        versionCode = 30500
+        versionName = "3.5.0"
     }
 
     // Duas edições do mesmo código: normal (limite de 6 pessoas) e
@@ -25,14 +25,14 @@ android {
     productFlavors {
         create("limite6") {
             dimension = "edicao"
-            versionCode = 20003
-            versionName = "2.0.3"
+            versionCode = 30000
+            versionName = "3.0.0"
             buildConfigField("int", "MAX_PARTICIPANTS", "6")
         }
         create("semlimite") {
             dimension = "edicao"
-            versionCode = 20503
-            versionName = "2.5.3"
+            versionCode = 30500
+            versionName = "3.5.0"
             buildConfigField("int", "MAX_PARTICIPANTS", "0")
         }
     }

@@ -22,7 +22,9 @@ class WaitingRoom(
         var connected: Boolean,
         var lastSeenMs: Long,
         /** Microfone bloqueado pelo líder: o lobo só escuta. */
-        var micMuted: Boolean = false
+        var micMuted: Boolean = false,
+        var batteryPercent: Int = -1,
+        var signalDbm: Int = 0
     )
 
     data class Pending(

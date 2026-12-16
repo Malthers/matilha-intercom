@@ -29,7 +29,9 @@ data class ParticipantUi(
     /** Silenciada só para mim, neste aparelho. */
     val mutedForMe: Boolean = false,
     /** Nível da voz agora: 0 parado, 1 baixo, 2 médio, 3 alto. */
-    val voiceLevel: Int = 0
+    val voiceLevel: Int = 0,
+    val batteryPercent: Int = -1,
+    val signalDbm: Int = 0
 )
 
 data class PendingUi(val token: String, val nickname: String)

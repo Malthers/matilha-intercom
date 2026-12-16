@@ -30,7 +30,8 @@ class ClientSession(
     private val onPhaseChanged: (ClientPhase, String?) -> Unit,
     private val onRosterChanged: (List<Protocol.RosterEntry>, Int) -> Unit,
     private val onRemoteAudio: (senderId: Int, sequence: Int, encoded: ByteArray) -> Unit,
-    private val onRecordingChanged: (Boolean) -> Unit = {}
+    private val onRecordingChanged: (Boolean) -> Unit = {},
+    private val statusProvider: () -> Pair<Int, Int> = { -1 to 0 }
 ) {
     @Volatile
     var phase: ClientPhase = ClientPhase.SEARCHING
@@ -201,7 +202,13 @@ class ClientSession(
                     onRecordingChanged(packet.payloadText().trim() == "1")
                 }
                 Protocol.TYPE_PING -> {
-                    leaderAddress?.let { send(Protocol.TYPE_PONG, ByteArray(0), it) }
+                    leaderAddress?.let {
+                        val (battery, signal) = statusProvider()
+                        send(
+                            Protocol.TYPE_PONG,
+                            "$battery\n$signal".toByteArray(Charsets.UTF_8), it
+                        )
+                    }
                 }
                 Protocol.TYPE_AUDIO -> {
                     if (phase == ClientPhase.CONNECTED && packet.senderId != selfId) {

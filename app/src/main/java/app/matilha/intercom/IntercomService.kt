@@ -11,8 +11,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
+import android.content.IntentFilter
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -369,7 +371,8 @@ class IntercomService : Service() {
                     // chega aqui, então não entra na gravação.
                     recorder?.feed(senderId, encoded)
                     engine.playRemoteFrame(senderId, sequence, encoded)
-                }
+                },
+                leaderBatteryPercent = { batteryPercent() }
             )
             hostRelay = relay
             if (!relay.start()) {
@@ -408,7 +411,8 @@ class IntercomService : Service() {
                         playBeep(start = nowRecording)
                         publishSnapshot(forceNotification = true)
                     }
-                }
+                },
+                statusProvider = { batteryPercent() to wifiSignalDbm() }
             )
             clientSession = session
             session.start()
@@ -476,7 +480,9 @@ class IntercomService : Service() {
                     mutedForMe = settings.participantVolumes.isMutedForMe(entry.nickname),
                     voiceLevel = if (isSpeaking(entry.id)) {
                         lastRemoteLevel[entry.id] ?: 0
-                    } else 0
+                    } else 0,
+                    batteryPercent = entry.batteryPercent,
+                    signalDbm = entry.signalDbm
                 )
             } ?: emptyList()
             pending = relay?.room?.pendingList()?.map { PendingUi(it.token, it.nickname) }
@@ -495,7 +501,9 @@ class IntercomService : Service() {
                     mutedForMe = settings.participantVolumes.isMutedForMe(entry.nickname),
                     voiceLevel = if (isSpeaking(entry.id)) {
                         lastRemoteLevel[entry.id] ?: 0
-                    } else 0
+                    } else 0,
+                    batteryPercent = entry.batteryPercent,
+                    signalDbm = entry.signalDbm
                 )
             }
             pending = emptyList()
@@ -519,6 +527,28 @@ class IntercomService : Service() {
         )
         SessionBus.update(snapshot)
         updateNotification(snapshot, forceNotification)
+    }
+
+    /** Bateria deste aparelho, 0..100. Leitura barata, sem permissão. */
+    private fun batteryPercent(): Int {
+        val intent = registerReceiver(
+            null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        ) ?: return -1
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return -1
+        return (level * 100 / scale).coerceIn(0, 100)
+    }
+
+    /** Sinal do Wi-Fi do hotspot em dBm, 0 se não der para ler. */
+    private fun wifiSignalDbm(): Int {
+        return runCatching {
+            val wifi = applicationContext
+                .getSystemService(WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            val rssi = wifi.connectionInfo?.rssi ?: 0
+            if (rssi in -120..-1) rssi else 0
+        }.getOrDefault(0)
     }
 
     // ------------------------------------------------------------ notificação

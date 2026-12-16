@@ -24,7 +24,8 @@ import kotlin.concurrent.thread
 class HostRelay(
     private val leaderNickname: String,
     private val onChanged: () -> Unit,
-    private val onRemoteAudio: (senderId: Int, sequence: Int, encoded: ByteArray) -> Unit
+    private val onRemoteAudio: (senderId: Int, sequence: Int, encoded: ByteArray) -> Unit,
+    private val leaderBatteryPercent: () -> Int = { -1 }
 ) {
     // Único ponto onde o limite da edição é aplicado: 6 na edição normal,
     // sem limite (teto técnico do protocolo) na edição sem limite.
@@ -146,12 +147,16 @@ class HostRelay(
     fun rosterEntries(): List<Protocol.RosterEntry> {
         val entries = ArrayList<Protocol.RosterEntry>()
         entries.add(
-            Protocol.RosterEntry(0, Protocol.sanitizeNickname(leaderNickname), connected = true)
+            Protocol.RosterEntry(
+                0, Protocol.sanitizeNickname(leaderNickname), connected = true,
+                batteryPercent = leaderBatteryPercent()
+            )
         )
         for (member in room.members()) {
             entries.add(
                 Protocol.RosterEntry(
-                    member.id, member.nickname, member.connected, member.micMuted
+                    member.id, member.nickname, member.connected, member.micMuted,
+                    member.batteryPercent, member.signalDbm
                 )
             )
         }
@@ -173,7 +178,7 @@ class HostRelay(
             val from = InetSocketAddress(datagram.address, datagram.port)
             when (packet.type) {
                 Protocol.TYPE_HELLO -> handleHello(packet, from)
-                Protocol.TYPE_PONG -> handlePong(from)
+                Protocol.TYPE_PONG -> handlePong(packet, from)
                 Protocol.TYPE_AUDIO -> handleAudio(packet, from)
                 Protocol.TYPE_BYE -> handleBye(from)
                 else -> Unit // tipos de líder não são aceitos vindos de lobos
@@ -206,12 +211,20 @@ class HostRelay(
         }
     }
 
-    private fun handlePong(from: InetSocketAddress) {
+    private fun handlePong(packet: Protocol.Packet, from: InetSocketAddress) {
         val token = tokenAt(from) ?: return
         val member = room.memberByToken(token) ?: return
         val wasDisconnected = !member.connected
         room.touchMember(token, System.currentTimeMillis())
-        if (wasDisconnected) {
+        // Bateria e sinal viajam no pong que já existia: custo zero de rede.
+        val parts = packet.payloadText().split("\n")
+        val battery = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(-1, 100) ?: -1
+        val signal = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(-120, 0) ?: 0
+        val changed = battery != member.batteryPercent ||
+            kotlin.math.abs(signal - member.signalDbm) >= 5
+        member.batteryPercent = battery
+        member.signalDbm = signal
+        if (wasDisconnected || changed) {
             broadcastRoster()
             onChanged()
         }

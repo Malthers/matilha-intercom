@@ -10,7 +10,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
@@ -80,6 +83,12 @@ class MainActivity : Activity() {
     private var pushToTalkButton: Button? = null
     private var recordingText: TextView? = null
     private var recordButton: Button? = null
+    private var sessionTab: Int = 0
+    private var conversaContainer: LinearLayout? = null
+    private var ajustesContainer: LinearLayout? = null
+    private var tabButtons = ArrayList<Button>()
+    private val participantAvatars = HashMap<Int, TextView>()
+    private var sessionCountText: TextView? = null
     private var mediaPlayer: MediaPlayer? = null
     private var playingFile: File? = null
     private var playbackSeekBar: SeekBar? = null
@@ -148,6 +157,11 @@ class MainActivity : Activity() {
         musicButtons.clear()
         pushToTalkButton = null
         participantRows.clear()
+        participantAvatars.clear()
+        tabButtons.clear()
+        conversaContainer = null
+        ajustesContainer = null
+        sessionCountText = null
 
         val content = when (newScreen) {
             Screen.HOME -> buildHome()
@@ -169,57 +183,44 @@ class MainActivity : Activity() {
             )
         }
         setContentView(scroll)
+        content.alpha = 0f
+        content.translationY = dp(14).toFloat()
+        content.animate().alpha(1f).translationY(0f).setDuration(220).start()
         if (newScreen == Screen.SESSION) updateSessionDynamic(SessionBus.snapshot)
     }
 
     private fun buildHome(): LinearLayout {
         val root = column()
-
-        // Cabeçalho: logo nova (fundo transparente, encostada no fundo da
-        // tela, sem moldura) ao lado do nome.
         val header = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(logoView(widthDp = 104))
+        header.addView(logoView(widthDp = 72))
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
             ).apply { marginStart = dp(14) }
         }
-        titles.addView(title("Matilha", 36f))
-        titles.addView(title("Intercom", 36f))
-        header.addView(titles)
-        root.addView(header)
-
-        root.addView(TextView(this).apply {
+        titles.addView(title("Matilha Intercom", 27f))
+        titles.addView(TextView(this).apply {
             text = "Ninguém fica pra trás."
-            textSize = 20f
+            textSize = 18f
             setTextColor(COLOR_LIME)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
-            setPadding(0, dp(14), 0, dp(2))
         })
-        // Sublinhado meio tortinho, desenhado à mão.
-        root.addView(View(this).apply {
-            background = rounded(COLOR_ACCENT, dp(3))
-            rotation = -1.2f
-            layoutParams = LinearLayout.LayoutParams(dp(190), dp(4)).apply {
-                bottomMargin = dp(14)
-            }
-        })
+        header.addView(titles)
+        root.addView(header)
         root.addView(
             body(
                 "Conversa com a turma pelo Wi-Fi de um celular só. " +
                     "Sem internet no meio do caminho."
             )
         )
-
         root.addView(label("Como a turma vai te chamar?"))
         val nicknameField = textField("Ex.: Pedro", settings.nickname)
         root.addView(nicknameField)
-
         root.addView(
             actionButton(
-                "Sou o alfa da matilha",
-                "Ligo o hotspot e aceito quem entra.",
+                "♛  Sou o alfa da matilha",
+                "Ligo o hotspot e aceito quem entra.  ›",
                 accent = true
             ) {
                 if (saveNickname(nicknameField)) showScreen(Screen.LEADER_SETUP)
@@ -228,20 +229,20 @@ class MainActivity : Activity() {
         root.addView(
             actionButton(
                 "Sou um lobo",
-                "Entro no Wi-Fi do alfa e aguardo ser aceito.",
+                "Entro no Wi-Fi do alfa e aguardo ser aceito.  ›",
                 accent = false
             ) {
                 if (saveNickname(nicknameField)) showScreen(Screen.WOLF_SETUP)
             }
         )
-
         val footer = row().apply {
+            gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(18) }
+            ).apply { topMargin = dp(14) }
         }
-        footer.addView(footerButton("Ajuda", accent = false) {
+        footer.addView(footerButton("?  Ajuda", accent = false) {
             helpReturn = Screen.HOME
             showScreen(Screen.HELP)
         })
@@ -255,36 +256,42 @@ class MainActivity : Activity() {
                     } else {
                         "edição sem limite de pessoas"
                     } + "\n© 2026 Malthers"
-            ).apply {
-                gravity = Gravity.CENTER
-            }
+            ).apply { gravity = Gravity.CENTER }
         )
         return root
     }
 
     /** Janelinha do Apoie: GitHub e LivePix do projeto. */
     private fun showSupport() {
+        val dialog = AlertDialog.Builder(this).create()
         val content = column().apply {
-            setPadding(dp(22), dp(20), dp(22), dp(10))
-            addView(title("♥ Apoie o projeto", 24f))
+            setPadding(dp(24), dp(22), dp(24), dp(16))
+            background = outlined(COLOR_CARD, dp(20))
+            addView(TextView(this@MainActivity).apply {
+                text = "♥"
+                textSize = 30f
+                gravity = Gravity.CENTER
+                setTextColor(COLOR_ACCENT)
+            })
+            addView(title("Apoie o projeto", 24f).apply { gravity = Gravity.CENTER })
             addView(
                 body(
                     "O Matilha Intercom é gratuito e open source, feito para " +
                         "a turma conversar no rolê sem depender de internet. " +
                         "Se ele ajudou você, apoie para ele continuar.\n\n© 2026 Malthers"
-                )
+                ).apply { gravity = Gravity.CENTER }
             )
+            addView(bigButton("♥  Apoiar pelo LivePix", accent = true) {
+                openLink("https://livepix.gg/malthers")
+            })
             addView(bigButton("Ver no GitHub", accent = false) {
                 openLink("https://github.com/Malthers")
             })
-            addView(bigButton("Apoiar pelo LivePix", accent = true) {
-                openLink("https://livepix.gg/malthers")
-            })
+            addView(footerButton("Fechar", accent = false) { dialog.dismiss() })
         }
-        AlertDialog.Builder(this)
-            .setView(content)
-            .setNegativeButton("Fechar", null)
-            .show()
+        dialog.setView(content)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
     }
 
     private fun openLink(url: String) {
@@ -297,23 +304,31 @@ class MainActivity : Activity() {
 
     private fun buildLeaderSetup(): LinearLayout {
         val root = column()
-        root.addView(screenHeader("Alfa da matilha"))
+        root.addView(screenHeader("Alfa da matilha") { showScreen(Screen.HOME) })
         root.addView(
-            body(
-                "Antes de abrir a matilha, ligue o hotspot do seu celular:\n\n" +
-                    "1. Abra as configurações de roteador Wi-Fi / ponto de acesso.\n" +
-                    "2. Defina um nome e uma senha fixos para a rede.\n" +
-                    "3. Escolha a banda de 2,4 GHz (alcança mais longe que 5 GHz).\n" +
-                    "4. Desligue o desligamento automático do hotspot.\n" +
-                    "5. Ligue o hotspot e volte aqui.\n\n" +
-                    "Os lobos entram nessa rede Wi-Fi e pedem para participar. " +
+            body("Antes de abrir a matilha, ligue o hotspot do seu celular:")
+        )
+        root.addView(
+            stepsCard(
+                listOf(
+                    "Abra as configurações de roteador Wi-Fi / ponto de acesso.",
+                    "Defina um nome e uma senha fixos para a rede.",
+                    "Escolha a banda de 2,4 GHz (alcança mais longe que 5 GHz).",
+                    "Desligue o desligamento automático do hotspot.",
+                    "Ligue o hotspot e volte aqui."
+                )
+            )
+        )
+        root.addView(
+            small(
+                "Os lobos entram nessa rede Wi-Fi e pedem para participar. " +
                     "Você vê o apelido de cada um e aceita quem quiser."
             )
         )
-        root.addView(bigButton("Abrir configurações do hotspot", accent = false) {
+        root.addView(listRow("≋", "Abrir configurações do hotspot") {
             openHotspotSettings()
         })
-        root.addView(bigButton("Gravações", accent = false) {
+        root.addView(listRow("●", "Gravações", accentIcon = true) {
             recordingsReturn = Screen.LEADER_SETUP
             showScreen(Screen.RECORDINGS)
         })
@@ -327,30 +342,40 @@ class MainActivity : Activity() {
                 )
             }
         })
-        root.addView(bigButton("Voltar", accent = false) { showScreen(Screen.HOME) })
         return root
     }
 
     private fun buildWolfSetup(): LinearLayout {
         val root = column()
-        root.addView(screenHeader("Entrar como lobo"))
+        root.addView(screenHeader("Entrar como lobo") { showScreen(Screen.HOME) })
         root.addView(
-            body(
-                "1. Entre no Wi-Fi do hotspot do alfa (peça o nome e a senha a ele).\n" +
-                    "2. Se o Android avisar que a rede está sem internet, escolha " +
-                    "manter conectado.\n" +
-                    "3. Desligue \"alternar para dados móveis\" / \"Wi-Fi adaptável\" " +
-                    "nas configurações de Wi-Fi, se o seu celular tiver isso.\n" +
-                    "4. Toque em \"Entrar na matilha\" e aguarde o alfa aceitar você."
+            stepsCard(
+                listOf(
+                    "Entre no Wi-Fi do hotspot do alfa (peça o nome e a senha a ele).",
+                    "Se o Android avisar que a rede está sem internet, escolha " +
+                        "manter conectado.",
+                    "Desligue \"alternar para dados móveis\" / \"Wi-Fi adaptável\" " +
+                        "nas configurações de Wi-Fi, se o seu celular tiver isso.",
+                    "Toque em \"Entrar na matilha\" e aguarde o alfa aceitar você."
+                )
             )
         )
-        root.addView(bigButton("Abrir configurações de Wi-Fi", accent = false) {
+        root.addView(listRow("≋", "Abrir configurações de Wi-Fi") {
             runCatching { startActivity(Intent(AndroidSettings.ACTION_WIFI_SETTINGS)) }
         })
-        root.addView(label("IP do alfa (só se a busca automática falhar)"))
         val ipField = textField("Ex.: 192.168.43.1", settings.manualLeaderIp).apply {
             inputType = InputType.TYPE_CLASS_TEXT
+            visibility = View.GONE
         }
+        val ipLabel = label("IP do alfa (só se a busca automática falhar)").apply {
+            visibility = View.GONE
+        }
+        root.addView(listRow("⚙", "Avançado") {
+            val show = ipField.visibility != View.VISIBLE
+            ipField.visibility = if (show) View.VISIBLE else View.GONE
+            ipLabel.visibility = if (show) View.VISIBLE else View.GONE
+        })
+        root.addView(ipLabel)
         root.addView(ipField)
         root.addView(bigButton("Entrar na matilha", accent = true) {
             settings.manualLeaderIp = ipField.text.toString().trim()
@@ -363,7 +388,6 @@ class MainActivity : Activity() {
                 )
             }
         })
-        root.addView(bigButton("Voltar", accent = false) { showScreen(Screen.HOME) })
         return root
     }
 
@@ -371,76 +395,87 @@ class MainActivity : Activity() {
     private fun buildSession(): LinearLayout {
         val snapshot = SessionBus.snapshot
         val root = column()
-        root.addView(
-            screenHeader(
-                if (snapshot.role == Role.LEADER) "Matilha aberta" else "Na matilha"
+        // Cabeçalho compacto: logo, título e contador.
+        val header = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(logoView(widthDp = 44))
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginStart = dp(10) }
+        }
+        titles.addView(
+            title(
+                if (snapshot.role == Role.LEADER) "Matilha aberta" else "Na matilha",
+                23f
             )
         )
-        statusText = subtitle("")
+        sessionCountText = small("").apply { setPadding(0, 0, 0, 0) }
+        titles.addView(sessionCountText)
+        header.addView(titles)
+        root.addView(header)
+
+        statusText = chip("")
         root.addView(statusText)
-        deviceText = small("")
+        deviceText = chip("")
         root.addView(deviceText)
-        selfSpeakingText = subtitle("")
+        selfSpeakingText = chip("")
         root.addView(selfSpeakingText)
-        recordingText = subtitle("")
-        recordingText?.setTextColor(COLOR_ACCENT)
+        recordingText = chip("● GRAVANDO", COLOR_DANGER).apply {
+            setTextColor(COLOR_DANGER)
+            visibility = View.GONE
+        }
         root.addView(recordingText)
+
+        // Aba Conversa: o que se usa durante o passeio.
+        val conversa = column(compact = true)
+        conversaContainer = conversa
         if (snapshot.role == Role.LEADER) {
-            // Só o alfa grava. Nos lobos este botão não existe.
-            val recButton = bigButton("● Gravar conversa", accent = false) {
+            pendingContainer = column(compact = true)
+            conversa.addView(pendingContainer)
+        }
+        conversa.addView(label("Quem está na matilha"))
+        participantsContainer = column(compact = true)
+        participantRowsSignature = ""
+        conversa.addView(participantsContainer)
+        if (snapshot.role == Role.LEADER) {
+            val actions = row()
+            val recButton = smallButton("● Gravar", accent = false) {
                 IntercomService.instance?.toggleRecording()
             }
             recordButton = recButton
-            root.addView(recButton)
-            root.addView(
-                small(
-                    "Ao gravar, todos veem o aviso e ouvem um bipe. A gravação " +
-                        "fica só neste celular. Combine com o grupo antes."
-                )
-            )
-        }
-
-        if (snapshot.role == Role.LEADER) {
-            root.addView(label("Lobos aguardando sua aprovação"))
-            pendingContainer = column(compact = true)
-            root.addView(pendingContainer)
-        }
-
-        root.addView(label("Quem está na matilha"))
-        if (snapshot.role == Role.LEADER) {
-            val micRow = row()
-            micRow.addView(smallButton("Só eu falo", accent = false) {
+            actions.addView(recButton)
+            actions.addView(smallButton("Só eu falo", accent = false) {
                 IntercomService.instance?.setAllWolvesMicMuted(true)
             })
-            micRow.addView(smallButton("Liberar todos", accent = false) {
+            actions.addView(smallButton("Liberar todos", accent = false) {
                 IntercomService.instance?.setAllWolvesMicMuted(false)
             })
-            root.addView(micRow)
-            root.addView(
+            conversa.addView(actions)
+            conversa.addView(
                 small(
-                    "Você decide quem fala: bloqueie o microfone de quem quiser " +
-                        "e a pessoa continua só escutando."
+                    "Ao gravar, todos veem o aviso e ouvem um bipe. A gravação " +
+                        "fica só neste celular. Combine com o grupo antes. " +
+                        "Você decide quem fala: bloqueie o microfone de quem " +
+                        "quiser e a pessoa continua só escutando."
                 )
             )
         }
-        root.addView(
+        conversa.addView(
             small(
-                "O volume de cada pessoa é só no seu celular: ajustar aqui " +
-                    "não muda o que os outros ouvem. Toque longo no controle " +
-                    "volta para 100%."
+                "Toque numa pessoa para ajustar o volume dela só no seu " +
+                    "celular. Toque longo no controle volta para 100%."
             )
         )
-        participantsContainer = column(compact = true)
-        participantRowsSignature = ""
-        root.addView(participantsContainer)
-
-        root.addView(label("Modo de conversa"))
-        val modeRow = row()
+        conversa.addView(label("Modo de conversa"))
+        val modeRow = row().apply {
+            background = outlined(COLOR_CARD, dp(14))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
         modeRow.addView(modeButton("Aberto", TalkMode.OPEN))
         modeRow.addView(modeButton("Apertar p/ falar", TalkMode.PUSH_TO_TALK))
         modeRow.addView(modeButton("Pausado", TalkMode.PAUSED))
-        root.addView(modeRow)
-
+        conversa.addView(modeRow)
         val ptt = bigButton("SEGURE PARA FALAR", accent = true) { }
         ptt.setOnTouchListener { _, event ->
             when (event.action) {
@@ -458,57 +493,119 @@ class MainActivity : Activity() {
             }
         }
         pushToTalkButton = ptt
-        root.addView(ptt)
-
-        root.addView(label("Sensibilidade do microfone (modo Aberto)"))
-        root.addView(slider(settings.sensitivity) { value ->
-            settings.sensitivity = value
-            IntercomService.instance?.setSensitivity(value)
-        })
-        root.addView(label("Volume da voz do grupo"))
-        root.addView(slider(settings.volume) { value ->
+        conversa.addView(ptt)
+        conversa.addView(label("Volume da voz do grupo"))
+        conversa.addView(slider(settings.volume) { value ->
             settings.volume = value
             IntercomService.instance?.setVolume(value)
         })
+        conversa.addView(bigButton("Sair da matilha", accent = false) { }.apply {
+            setTextColor(COLOR_DANGER)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#241312"))
+                setStroke(dp(1), COLOR_DANGER)
+            }
+            setOnClickListener {
+                IntercomService.instance?.let {
+                    startService(
+                        Intent(this@MainActivity, IntercomService::class.java)
+                            .setAction(IntercomService.ACTION_STOP)
+                    )
+                } ?: showScreen(Screen.HOME)
+            }
+        })
+        root.addView(conversa)
 
-        root.addView(label("Quando alguém falar, a música deve…"))
-        val musicRow = row()
+        // Aba Ajustes: configura uma vez e esquece.
+        val ajustes = column(compact = true)
+        ajustesContainer = ajustes
+        ajustes.addView(label("Microfone"))
+        ajustes.addView(small("Sensibilidade do microfone (modo Aberto)"))
+        ajustes.addView(slider(settings.sensitivity) { value ->
+            settings.sensitivity = value
+            IntercomService.instance?.setSensitivity(value)
+        })
+        ajustes.addView(label("Música"))
+        ajustes.addView(small("Quando alguém falar, a música deve…"))
+        val musicRow = row().apply {
+            background = outlined(COLOR_CARD, dp(14))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
         musicRow.addView(musicButton("Nada", MusicOption.NOTHING))
         musicRow.addView(musicButton("Reduzir", MusicOption.DUCK))
         musicRow.addView(musicButton("Pausar", MusicOption.PAUSE))
-        root.addView(musicRow)
-
+        ajustes.addView(musicRow)
         if (!isIgnoringBatteryOptimizations()) {
-            root.addView(
+            ajustes.addView(label("Bateria"))
+            ajustes.addView(
                 body(
                     "Para a conversa não cair com a tela apagada, permita que o " +
                         "Matilha Intercom ignore a otimização de bateria."
                 )
             )
-            root.addView(bigButton("Permitir (bateria)", accent = false) {
+            ajustes.addView(bigButton("Permitir (bateria)", accent = false) {
                 requestIgnoreBatteryOptimizations()
             })
         }
-
-        root.addView(bigButton("Ajuda", accent = false) {
+        ajustes.addView(listRow("?", "Ajuda") {
             helpReturn = Screen.SESSION
             showScreen(Screen.HELP)
         })
-        root.addView(bigButton("Sair da matilha", accent = false) {
-            IntercomService.instance?.let {
-                startService(
-                    Intent(this, IntercomService::class.java)
-                        .setAction(IntercomService.ACTION_STOP)
-                )
-            } ?: showScreen(Screen.HOME)
-        })
+        ajustes.addView(listRow("♥", "Apoie", accentIcon = true) { showSupport() })
+        ajustes.addView(
+            listRow(
+                "i",
+                "Sobre · v${BuildConfig.VERSION_NAME} · " +
+                    if (BuildConfig.MAX_PARTICIPANTS > 0) {
+                        "limite de ${BuildConfig.MAX_PARTICIPANTS}"
+                    } else {
+                        "sem limite"
+                    }
+            ) { }
+        )
+        root.addView(ajustes)
+
+        // Barra de abas.
+        val tabBar = row().apply {
+            background = outlined(COLOR_CARD, dp(16))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(18) }
+        }
+        listOf("◉  Conversa", "⚙  Ajustes").forEachIndexed { index, text ->
+            val button = smallButton(text, accent = false) { selectSessionTab(index) }
+            tabButtons.add(button)
+            tabBar.addView(button)
+        }
+        root.addView(tabBar)
+        selectSessionTab(sessionTab)
         return root
+    }
+
+    private fun selectSessionTab(index: Int) {
+        val changed = sessionTab != index
+        sessionTab = index
+        conversaContainer?.visibility = if (index == 0) View.VISIBLE else View.GONE
+        ajustesContainer?.visibility = if (index == 1) View.VISIBLE else View.GONE
+        if (changed) {
+            val shown = if (index == 0) conversaContainer else ajustesContainer
+            shown?.alpha = 0f
+            shown?.translationY = dp(10).toFloat()
+            shown?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(200)?.start()
+        }
+        tabButtons.forEachIndexed { i, button -> styleToggle(button, i == index) }
     }
 
     /** Gravações salvas neste celular. Só aparece para o alfa. */
     private fun buildRecordings(): LinearLayout {
         val root = column()
-        root.addView(screenHeader("Gravações"))
+        root.addView(screenHeader("Gravações") {
+            stopPlayback()
+            showScreen(recordingsReturn)
+        })
         root.addView(
             small(
                 "As gravações ficam só neste celular. Desinstalar o aplicativo " +
@@ -529,16 +626,14 @@ class MainActivity : Activity() {
                 val seconds = ConversationRecorder.durationSeconds(file)
                 val duration = "%d:%02d".format(seconds / 60, seconds % 60)
                 val sizeMb = file.length() / (1024.0 * 1024.0)
-                addView(
-                    body(
-                        "${dateFormat.format(Date(file.lastModified()))} · " +
-                            "$duration · ${"%.1f".format(sizeMb)} MB"
-                    )
-                )
+                addView(title(dateFormat.format(Date(file.lastModified())), 18f))
+                addView(small("$duration · ${"%.1f".format(sizeMb)} MB"))
+                addView(WaveformView(this@MainActivity, file))
                 val totalSeconds = seconds.coerceAtLeast(1)
                 val timeText = small("0:00 / $duration")
                 addView(timeText)
                 val progress = SeekBar(this@MainActivity).apply {
+                    styleSeekBar(this)
                     max = totalSeconds.toInt()
                     this.progress = 0
                     layoutParams = LinearLayout.LayoutParams(
@@ -566,10 +661,10 @@ class MainActivity : Activity() {
                     togglePlayback(file, progress, timeText, playButton, duration)
                 }
                 buttons.addView(playButton)
-                buttons.addView(smallButton("Compartilhar", accent = false) {
+                buttons.addView(smallButton("⇪ Compartilhar", accent = false) {
                     shareRecording(file)
                 })
-                buttons.addView(smallButton("Apagar", accent = false) {
+                buttons.addView(smallButton("🗑 Apagar", accent = false) {
                     stopPlayback()
                     file.delete()
                     showScreen(Screen.RECORDINGS)
@@ -577,11 +672,64 @@ class MainActivity : Activity() {
                 addView(buttons)
             })
         }
-        root.addView(bigButton("Voltar", accent = true) {
-            stopPlayback()
-            showScreen(recordingsReturn)
-        })
         return root
+    }
+
+    /** Ondinhas da gravação, lidas do próprio arquivo WAV. */
+    private class WaveformView(context: android.content.Context, file: File) :
+        View(context) {
+        private val peaks: FloatArray = computePeaks(file)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#FF7A1A")
+            strokeWidth = 5f
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val dimPaint = Paint(paint).apply {
+            color = Color.parseColor("#3A3F3C")
+        }
+
+        init {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (36 * resources.displayMetrics.density).toInt()
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (peaks.isEmpty()) return
+            val step = width.toFloat() / peaks.size
+            val mid = height / 2f
+            peaks.forEachIndexed { index, peak ->
+                val x = step * index + step / 2
+                val half = (peak.coerceIn(0.06f, 1f) * mid * 0.92f)
+                canvas.drawLine(x, mid - half, x, mid + half, paint)
+            }
+        }
+
+        private fun computePeaks(file: File): FloatArray {
+            return runCatching {
+                val bytes = file.readBytes()
+                val header = 44
+                if (bytes.size <= header) return FloatArray(0)
+                val buckets = 48
+                val samples = (bytes.size - header) / 2
+                val perBucket = (samples / buckets).coerceAtLeast(1)
+                FloatArray(buckets) { bucket ->
+                    var max = 0
+                    val start = header + bucket * perBucket * 2
+                    val end = minOf(bytes.size - 1, start + perBucket * 2)
+                    var i = start
+                    while (i < end) {
+                        val sample = (bytes[i].toInt() and 0xFF) or
+                            (bytes[i + 1].toInt() shl 8)
+                        val abs = kotlin.math.abs(sample.toShort().toInt())
+                        if (abs > max) max = abs
+                        i += 64
+                    }
+                    max / 32768f
+                }
+            }.getOrDefault(FloatArray(0))
+        }
     }
 
     private fun formatClock(totalSeconds: Long): String =
@@ -677,9 +825,51 @@ class MainActivity : Activity() {
 
     private fun buildHelp(): LinearLayout {
         val root = column()
-        root.addView(screenHeader("Ajuda"))
-        root.addView(body(HELP_TEXT))
-        root.addView(bigButton("Voltar", accent = true) { showScreen(helpReturn) })
+        root.addView(screenHeader("Ajuda") { showScreen(helpReturn) })
+        val sections = ArrayList<Pair<String, String>>()
+        var currentTitle: String? = null
+        val currentBody = StringBuilder()
+        for (line in HELP_TEXT.lines()) {
+            val trimmed = line.trim()
+            val isTitle = trimmed.length > 3 && trimmed == trimmed.uppercase() &&
+                trimmed.any { it.isLetter() }
+            if (isTitle) {
+                currentTitle?.let { sections.add(it to currentBody.toString().trim()) }
+                currentTitle = trimmed.lowercase()
+                    .replaceFirstChar { it.uppercase() }
+                currentBody.clear()
+            } else if (currentTitle != null) {
+                currentBody.append(line.trim()).append(" ")
+            }
+        }
+        currentTitle?.let { sections.add(it to currentBody.toString().trim()) }
+        sections.forEachIndexed { index, (sectionTitle, sectionBody) ->
+            val bodyView = body(sectionBody).apply {
+                visibility = if (index == 0) View.VISIBLE else View.GONE
+            }
+            val chevron = TextView(this).apply {
+                text = if (index == 0) "⌃" else "›"
+                textSize = 22f
+                setTextColor(COLOR_ACCENT)
+            }
+            root.addView(card {
+                val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                head.addView(title(sectionTitle, 17f).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    )
+                })
+                head.addView(chevron)
+                head.isClickable = true
+                head.setOnClickListener {
+                    val show = bodyView.visibility != View.VISIBLE
+                    bodyView.visibility = if (show) View.VISIBLE else View.GONE
+                    chevron.text = if (show) "⌃" else "›"
+                }
+                addView(head)
+                addView(bodyView)
+            })
+        }
         return root
     }
 
@@ -697,7 +887,8 @@ class MainActivity : Activity() {
             SessionPhase.REJECTED -> "Você está fora da matilha."
             SessionPhase.IDLE -> ""
         }
-        deviceText?.text = "Áudio: ${snapshot.audioDeviceName}" +
+        sessionCountText?.text = "● ${snapshot.participants.size} na matilha"
+        deviceText?.text = "●  Áudio: ${snapshot.audioDeviceName}" +
             if (snapshot.role == Role.LEADER && snapshot.participants.size > 10) {
                 "\nMuitos celulares conectados: o hotspot pode não aguentar."
             } else ""
@@ -712,20 +903,24 @@ class MainActivity : Activity() {
         selfSpeakingText?.setTextColor(
             if (snapshot.selfSpeaking) COLOR_LIME else COLOR_MUTED
         )
-        recordingText?.text = if (snapshot.recording) "● GRAVANDO" else ""
-        recordButton?.text = if (snapshot.recording) {
-            "■ Parar gravação"
-        } else {
-            "● Gravar conversa"
-        }
+        selfSpeakingText?.visibility =
+            if (selfSpeakingText?.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        statusText?.visibility =
+            if (statusText?.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        recordingText?.visibility =
+            if (snapshot.recording) View.VISIBLE else View.GONE
+        recordButton?.text = if (snapshot.recording) "■ Parar" else "● Gravar"
+        recordButton?.setTextColor(
+            if (snapshot.recording) COLOR_DANGER else COLOR_TEXT
+        )
 
         pendingContainer?.let { container ->
             container.removeAllViews()
-            if (snapshot.pending.isEmpty()) {
-                container.addView(small("Ninguém aguardando agora."))
-            }
+            container.visibility =
+                if (snapshot.pending.isEmpty()) View.GONE else View.VISIBLE
             for (pending in snapshot.pending) {
                 container.addView(card {
+                    addView(small("Pedido de entrada"))
                     addView(body("${pending.nickname} quer entrar na matilha"))
                     val buttons = row()
                     buttons.addView(smallButton("Aceitar", accent = true) {
@@ -760,6 +955,8 @@ class MainActivity : Activity() {
             for (participant in snapshot.participants) {
                 participantNameTexts[participant.id]?.text =
                     participantTitle(participant)
+                participantAvatars[participant.id]?.background =
+                    avatarBackground(participant.nickname, participant.speaking)
             }
         }
 
@@ -775,10 +972,21 @@ class MainActivity : Activity() {
 
     private fun participantTitle(participant: ParticipantUi): String {
         val tags = buildString {
-            if (participant.isLeader) append(" · alfa")
+            if (participant.isLeader) append("  [ALFA]")
             if (participant.isSelf) append(" (você)")
             if (participant.micMuted) append(" · microfone bloqueado")
             if (!participant.connected) append(" — fora do alcance")
+            if (participant.batteryPercent >= 0) {
+                append(" · 🔋${participant.batteryPercent}%")
+            }
+            if (participant.signalDbm != 0) {
+                val bars = when {
+                    participant.signalDbm >= -55 -> "▂▄▆ forte"
+                    participant.signalDbm >= -70 -> "▂▄ médio"
+                    else -> "▂ fraco"
+                }
+                append(" · $bars")
+            }
         }
         val level = when (participant.voiceLevel) {
             1 -> " ▂"
@@ -788,6 +996,20 @@ class MainActivity : Activity() {
         }
         val speakingMark = if (participant.speaking) "● " else ""
         return "$speakingMark${participant.nickname}$tags$level"
+    }
+
+    private fun avatarBackground(nickname: String, speaking: Boolean): GradientDrawable {
+        val palette = intArrayOf(
+            Color.parseColor("#FF7A1A"), Color.parseColor("#4CAF7D"),
+            Color.parseColor("#5B8DEF"), Color.parseColor("#9B7EDE"),
+            Color.parseColor("#E0B34C"), Color.parseColor("#4CC3C7")
+        )
+        val color = palette[Math.abs(nickname.lowercase().hashCode()) % palette.size]
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+            if (speaking) setStroke(dp(3), COLOR_LIME)
+        }
     }
 
     /**
@@ -806,16 +1028,50 @@ class MainActivity : Activity() {
         var volumeSlider: SeekBar? = null
         var muteButton: Button? = null
 
+        val controls = column(compact = true).apply { visibility = View.GONE }
         val cardView = card {
-            addView(nameText)
+            val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val avatar = TextView(this@MainActivity).apply {
+                text = participant.nickname.take(2).uppercase()
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#101312"))
+                background = avatarBackground(participant.nickname, participant.speaking)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            }
+            participantAvatars[participant.id] = avatar
+            head.addView(avatar)
+            head.addView(nameText.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginStart = dp(12) }
+            })
+            head.addView(TextView(this@MainActivity).apply {
+                text = "›"
+                textSize = 24f
+                setTextColor(COLOR_MUTED)
+            })
+            head.isClickable = true
+            head.setOnClickListener {
+                val show = controls.visibility != View.VISIBLE
+                controls.visibility = if (show) View.VISIBLE else View.GONE
+                if (show) {
+                    controls.alpha = 0f
+                    controls.animate().alpha(1f).setDuration(180).start()
+                }
+            }
+            addView(head)
+            addView(controls)
             if (!participant.isSelf) {
                 val volumes = settings.participantVolumes
                 val label = small(
                     volumeLabelText(volumes.percentFor(participant.nickname))
                 )
                 volumeLabel = label
-                addView(label)
+                controls.addView(label)
                 val slider = SeekBar(this@MainActivity).apply {
+                    styleSeekBar(this)
                     max = 200
                     progress = volumes.percentFor(participant.nickname)
                     layoutParams = LinearLayout.LayoutParams(
@@ -847,7 +1103,7 @@ class MainActivity : Activity() {
                     }
                 }
                 volumeSlider = slider
-                addView(slider)
+                controls.addView(slider)
                 val mute = smallButton("", accent = false) {
                     val nowMuted = !settings.participantVolumes
                         .isMutedForMe(participant.nickname)
@@ -856,7 +1112,7 @@ class MainActivity : Activity() {
                 muteButton = mute
                 val muteRow = row()
                 muteRow.addView(mute)
-                addView(muteRow)
+                controls.addView(muteRow)
                 styleMuteButton(mute, volumes.isMutedForMe(participant.nickname))
             }
             if (snapshot.role == Role.LEADER && !participant.isSelf) {
@@ -875,7 +1131,7 @@ class MainActivity : Activity() {
                 buttons.addView(smallButton("Remover", accent = false) {
                     IntercomService.instance?.removeParticipant(participant.id)
                 })
-                addView(buttons)
+                controls.addView(buttons)
             }
         }
         participantRows[participant.id] =
@@ -1041,15 +1297,133 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun screenHeader(text: String): LinearLayout = row().apply {
+    private fun screenHeader(
+        text: String,
+        onBack: (() -> Unit)? = null
+    ): LinearLayout = row().apply {
         gravity = Gravity.CENTER_VERTICAL
-        addView(logoView(widthDp = 64))
-        addView(title(text, 28f).apply {
+        if (onBack != null) {
+            addView(Button(this@MainActivity).apply {
+                this.text = "‹"
+                textSize = 30f
+                typeface = Typeface.DEFAULT_BOLD
+                isAllCaps = false
+                setTextColor(COLOR_TEXT)
+                background = null
+                minWidth = dp(48)
+                minHeight = dp(52)
+                contentDescription = "Voltar"
+                setOnClickListener { onBack() }
+            })
+        } else {
+            addView(logoView(widthDp = 44))
+        }
+        addView(title(text, 24f).apply {
             layoutParams = LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginStart = dp(12) }
+            ).apply { marginStart = dp(10) }
         })
     }
+
+    /** Cartão de passos numerados, ligados como uma trilha. */
+    private fun stepsCard(steps: List<String>): LinearLayout = card {
+        steps.forEachIndexed { index, step ->
+            val line = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            line.addView(TextView(this@MainActivity).apply {
+                text = "${index + 1}"
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#1A1002"))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(COLOR_ACCENT)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            })
+            line.addView(body(step).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginStart = dp(14) }
+            })
+            addView(line)
+            if (index < steps.lastIndex) {
+                addView(View(this@MainActivity).apply {
+                    setBackgroundColor(COLOR_OUTLINE)
+                    layoutParams = LinearLayout.LayoutParams(dp(2), dp(14)).apply {
+                        marginStart = dp(16)
+                    }
+                })
+            }
+        }
+    }
+
+    /** Item de lista com ícone e seta, no padrão das maquetes. */
+    private fun listRow(
+        icon: String,
+        text: String,
+        accentIcon: Boolean = false,
+        onClick: () -> Unit
+    ): LinearLayout = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(8), dp(16), dp(8))
+        background = outlined(COLOR_CARD, dp(16))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6); bottomMargin = dp(6) }
+        addView(TextView(this@MainActivity).apply {
+            this.text = icon
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(if (accentIcon) COLOR_ACCENT else COLOR_TEXT)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(COLOR_SURFACE_HIGH)
+                setStroke(dp(1), COLOR_OUTLINE)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+        })
+        addView(TextView(this@MainActivity).apply {
+            this.text = text
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(COLOR_TEXT)
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginStart = dp(14) }
+        })
+        addView(TextView(this@MainActivity).apply {
+            this.text = "›"
+            textSize = 26f
+            setTextColor(COLOR_MUTED)
+        })
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    /** Etiqueta de estado (chip) com ponto colorido. */
+    private fun chip(text: String, dotColor: Int = COLOR_LIME): TextView =
+        TextView(this).apply {
+            this.text = "●  $text"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(COLOR_TEXT)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = outlined(COLOR_SURFACE_HIGH, dp(20))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4); bottomMargin = dp(4); marginEnd = dp(8) }
+            tag = dotColor
+        }
+
+    private fun outlined(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius.toFloat()
+            setColor(color)
+            setStroke(dp(1), COLOR_OUTLINE)
+        }
 
     /** Botão grande com título e explicação dentro, alinhado à esquerda. */
     private fun actionButton(
@@ -1080,13 +1454,13 @@ class MainActivity : Activity() {
         setLineSpacing(0f, 1.15f)
         setTextColor(if (accent) Color.parseColor("#1A1002") else COLOR_TEXT)
         background = if (accent) {
-            rounded(COLOR_ACCENT, dp(20))
+            rounded(COLOR_ACCENT, dp(18))
         } else {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(20).toFloat()
+                cornerRadius = dp(18).toFloat()
                 setColor(COLOR_CARD)
-                setStroke(dp(2), COLOR_LIME)
+                setStroke(dp(1), COLOR_LIME)
             }
         }
         layoutParams = LinearLayout.LayoutParams(
@@ -1102,24 +1476,15 @@ class MainActivity : Activity() {
     private fun footerButton(text: String, accent: Boolean, onClick: () -> Unit): Button =
         Button(this).apply {
             this.text = text
-            textSize = 18f
+            textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             isAllCaps = false
-            minHeight = dp(60)
+            minHeight = dp(52)
             setTextColor(if (accent) COLOR_ACCENT else COLOR_TEXT)
-            background = if (accent) {
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(18).toFloat()
-                    setColor(Color.parseColor("#221B10"))
-                    setStroke(dp(2), COLOR_ACCENT)
-                }
-            } else {
-                rounded(COLOR_CARD, dp(18))
-            }
+            background = null
             layoutParams = LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = dp(6); marginStart = dp(6) }
+            )
             setOnClickListener { onClick() }
         }
 
@@ -1134,8 +1499,8 @@ class MainActivity : Activity() {
     private fun card(build: LinearLayout.() -> Unit): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(COLOR_CARD, dp(14))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = outlined(COLOR_CARD, dp(16))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1188,7 +1553,7 @@ class MainActivity : Activity() {
         textSize = 18f
         setTextColor(COLOR_TEXT)
         setHintTextColor(COLOR_MUTED)
-        background = rounded(COLOR_CARD, dp(12))
+        background = outlined(COLOR_SURFACE_HIGH, dp(14))
         setPadding(dp(16), dp(14), dp(16), dp(14))
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1205,7 +1570,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             minHeight = dp(64)
             setTextColor(if (accent) Color.BLACK else COLOR_TEXT)
-            background = rounded(if (accent) COLOR_ACCENT else COLOR_CARD, dp(16))
+            background = if (accent) rounded(COLOR_ACCENT, dp(14)) else outlined(COLOR_CARD, dp(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1224,7 +1589,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             minHeight = dp(52)
             setTextColor(if (accent) Color.BLACK else COLOR_TEXT)
-            background = rounded(if (accent) COLOR_ACCENT else COLOR_BG, dp(12))
+            background = if (accent) rounded(COLOR_ACCENT, dp(12)) else outlined(COLOR_CARD, dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1254,12 +1619,21 @@ class MainActivity : Activity() {
     }
 
     private fun styleToggle(button: Button, selected: Boolean) {
-        button.background = rounded(if (selected) COLOR_ACCENT else COLOR_CARD, dp(12))
+        button.background = if (selected) rounded(COLOR_ACCENT, dp(12))
+            else outlined(COLOR_SURFACE_HIGH, dp(12))
         button.setTextColor(if (selected) Color.BLACK else COLOR_TEXT)
+    }
+
+    private fun styleSeekBar(seekBar: SeekBar) {
+        seekBar.progressTintList = ColorStateList.valueOf(COLOR_ACCENT)
+        seekBar.thumbTintList = ColorStateList.valueOf(Color.WHITE)
+        seekBar.progressBackgroundTintList =
+            ColorStateList.valueOf(COLOR_OUTLINE)
     }
 
     private fun slider(initial: Int, onChange: (Int) -> Unit): SeekBar =
         SeekBar(this).apply {
+            styleSeekBar(this)
             max = 100
             progress = initial
             layoutParams = LinearLayout.LayoutParams(
@@ -1285,12 +1659,16 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_PERMISSIONS = 1001
-        val COLOR_BG: Int = Color.parseColor("#0B0F0C")
-        val COLOR_CARD: Int = Color.parseColor("#1A261E")
-        val COLOR_TEXT: Int = Color.parseColor("#F2F5F0")
-        val COLOR_MUTED: Int = Color.parseColor("#A9B8AC")
-        val COLOR_ACCENT: Int = Color.parseColor("#FF8A00")
-        val COLOR_LIME: Int = Color.parseColor("#B6F09C")
+        val COLOR_BG: Int = Color.parseColor("#0A0B0B")
+        val COLOR_CARD: Int = Color.parseColor("#151716")
+        val COLOR_TEXT: Int = Color.parseColor("#F2F4F3")
+        val COLOR_MUTED: Int = Color.parseColor("#A7B0AA")
+        val COLOR_ACCENT: Int = Color.parseColor("#FF7A1A")
+        val COLOR_LIME: Int = Color.parseColor("#A3E635")
+        val COLOR_SURFACE_HIGH: Int = Color.parseColor("#1E2120")
+        val COLOR_OUTLINE: Int = Color.parseColor("#2A2E2C")
+        val COLOR_DANGER: Int = Color.parseColor("#F0524F")
+        val COLOR_WARN: Int = Color.parseColor("#F5B041")
 
         val HELP_TEXT = """
             COMO FUNCIONA
@@ -1382,7 +1760,9 @@ class MainActivity : Activity() {
 
             PRIVACIDADE
 
-            Nada é gravado, não há conta nem servidor. A senha do hotspot e
+            Não há conta nem servidor. A conversa só é gravada se o alfa
+            iniciar a gravação, e todos são avisados; a gravação fica só no
+            celular do alfa. A senha do hotspot e
             a aprovação do alfa são a barreira de entrada. A conversa não é
             criptografada nesta versão: quem estiver na rede do hotspot e
             for aceito pelo alfa participa.

@@ -65,7 +65,11 @@ object Protocol {
         val id: Int,
         val nickname: String,
         val connected: Boolean,
-        val micMuted: Boolean = false
+        val micMuted: Boolean = false,
+        /** Bateria do aparelho: 0..100, -1 desconhecida. */
+        val batteryPercent: Int = -1,
+        /** Sinal Wi-Fi em dBm (ex.: -55 forte, -85 fraco), 0 desconhecido. */
+        val signalDbm: Int = 0
     )
 
     fun build(type: Byte, senderId: Int, sequence: Int, payload: ByteArray = ByteArray(0)): ByteArray {
@@ -111,7 +115,7 @@ object Protocol {
 
     fun encodeRoster(entries: List<RosterEntry>): String =
         entries.joinToString("\n") { entry ->
-            "${entry.id}\t${sanitizeNickname(entry.nickname)}\t${if (entry.connected) 1 else 0}\t${if (entry.micMuted) 1 else 0}"
+            "${entry.id}\t${sanitizeNickname(entry.nickname)}\t${if (entry.connected) 1 else 0}\t${if (entry.micMuted) 1 else 0}\t${entry.batteryPercent}\t${entry.signalDbm}"
         }
 
     fun decodeRoster(text: String): List<RosterEntry> =
@@ -125,7 +129,11 @@ object Protocol {
                 id = id,
                 nickname = sanitizeNickname(parts[1]),
                 connected = parts.getOrNull(2) != "0",
-                micMuted = parts.getOrNull(3) == "1"
+                micMuted = parts.getOrNull(3) == "1",
+                batteryPercent = parts.getOrNull(4)?.toIntOrNull()
+                    ?.coerceIn(-1, 100) ?: -1,
+                signalDbm = parts.getOrNull(5)?.toIntOrNull()
+                    ?.coerceIn(-120, 0) ?: 0
             )
         }.distinctBy { it.id }.take(MAX_PARTICIPANTS)
 }

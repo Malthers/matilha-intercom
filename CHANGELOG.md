@@ -6,6 +6,20 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 3.0.0 e 3.5.0 — 16/12/2026
+
+- **Visual novo**: identidade própria (lobo geométrico de perfil, textura
+  de mapa, laranja só para ação e verde-lima para "falando"), abas
+  **Conversa** e **Ajustes** dentro da matilha, avatar com anel em quem
+  fala, passos numerados como trilha, ajuda em seções que expandem,
+  gravações com ondinhas de voz e transições suaves entre telas e abas.
+- **Bateria e sinal de cada participante** na lista: a bateria de todos
+  e a força do sinal Wi-Fi de cada lobo (forte, médio ou fraco),
+  viajando no sinal de presença que já existia, sem custo de rede.
+- Botão **Sair da matilha** na aba Conversa.
+- Texto de privacidade da Ajuda corrigido: a conversa só é gravada se
+  o alfa iniciar a gravação, com todos avisados.
+
 ## 2.0.3 e 2.5.3 — 16/12/2026
 
 - O botão **Gravações** saiu do painel da conversa e foi para a tela
