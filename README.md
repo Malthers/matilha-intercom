@@ -28,8 +28,8 @@ a garupa e com os amigos no rolê sem depender de sinal de celular.
 
 Baixe o APK na página de **Releases** deste repositório e instale no
 Android 8.0 ou mais novo (é preciso permitir a instalação de aplicativos
-de fora da Play Store). Versões atuais: **v2.0.2** (edição normal, limite de 6 pessoas) e
-**v2.5.2** (edição sem limite). Correções da linha anterior: v1.0.1 e
+de fora da Play Store). Versões atuais: **v2.0.3** (edição normal, limite de 6 pessoas) e
+**v2.5.3** (edição sem limite). Correções da linha anterior: v1.0.1 e
 v1.5.1.
 
 ## Novidades desta versão

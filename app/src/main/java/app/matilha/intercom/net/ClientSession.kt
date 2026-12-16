@@ -17,10 +17,10 @@ import kotlin.concurrent.thread
 enum class ClientPhase { SEARCHING, WAITING, CONNECTED, REJECTED }
 
 /**
- * Sessão do lobo: procura o líder no Wi-Fi do hotspot, aguarda aprovação,
+ * Sessão do lobo: procura o alfa no Wi-Fi do hotspot, aguarda aprovação,
  * conversa e, se cair do alcance, volta a procurar sozinho. Como o token
  * do aparelho já foi aprovado uma vez, a volta é automática, sem nova
- * aprovação do líder.
+ * aprovação do alfa.
  */
 class ClientSession(
     context: Context,
@@ -73,7 +73,7 @@ class ClientSession(
         }
     }
 
-    /** Voz do lobo para o líder, que repassa aos outros. */
+    /** Voz do lobo para o alfa, que repassa aos outros. */
     fun sendAudio(encoded: ByteArray) {
         if (phase != ClientPhase.CONNECTED) return
         val leader = leaderAddress ?: return
@@ -91,7 +91,7 @@ class ClientSession(
     private fun onWifiChanged(network: Network?) {
         if (!running.get()) return
         // Rede mudou (entrou/saiu do hotspot): recria o socket preso a ela
-        // e volta a procurar o líder.
+        // e volta a procurar o alfa.
         recreateSocket(network)
         if (phase == ClientPhase.CONNECTED || phase == ClientPhase.WAITING) {
             setPhase(ClientPhase.SEARCHING, null)
@@ -143,7 +143,7 @@ class ClientSession(
             if ((phase == ClientPhase.CONNECTED || phase == ClientPhase.WAITING) &&
                 lastLeaderPacketMs > 0 && now - lastLeaderPacketMs > TIMEOUT_MS
             ) {
-                // Líder sumiu (fora do alcance): volta a procurar sozinho.
+                // Alfa sumiu (fora do alcance): volta a procurar sozinho.
                 setPhase(ClientPhase.SEARCHING, null)
                 leaderAddress = resolveLeaderAddress()
             }
@@ -214,14 +214,14 @@ class ClientSession(
                         Protocol.REASON_FULL ->
                             "Matilha cheia: limite de pessoas desta edição. Tente de novo mais tarde."
                         Protocol.REASON_REMOVED ->
-                            "O líder removeu você desta matilha."
-                        else -> "O líder não aceitou sua entrada desta vez."
+                            "O alfa removeu você desta matilha."
+                        else -> "O alfa não aceitou sua entrada desta vez."
                     }
                     setPhase(ClientPhase.REJECTED, message)
                 }
                 Protocol.TYPE_BYE -> {
                     if (phase == ClientPhase.CONNECTED || phase == ClientPhase.WAITING) {
-                        setPhase(ClientPhase.SEARCHING, "O líder fechou a matilha. Procurando de novo…")
+                        setPhase(ClientPhase.SEARCHING, "O alfa fechou a matilha. Procurando de novo…")
                     }
                 }
                 else -> Unit

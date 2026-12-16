@@ -6,6 +6,15 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 2.0.3 e 2.5.3 — 16/12/2026
+
+- O botão **Gravações** saiu do painel da conversa e foi para a tela
+  do alfa, junto das configurações do hotspot e de "Abrir a matilha".
+- **Líder virou alfa** em toda a interface: "Sou o alfa da matilha",
+  "Alfa da matilha", mensagens e ajuda.
+- Tocar uma gravação agora mostra **barra de progresso e o tempo**
+  (atual/total), com pausar/continuar e arrastar para pular.
+
 ## 2.0.2 e 2.5.2 — 16/12/2026
 
 - **Gravação da conversa, só o líder**: botão de gravar apenas na tela

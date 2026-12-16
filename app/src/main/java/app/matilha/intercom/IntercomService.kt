@@ -168,7 +168,7 @@ class IntercomService : Service() {
     /**
      * Volume individual (0% a 200%) e "silenciar só para mim", por
      * apelido. É só neste aparelho: persiste para quando a pessoa
-     * voltar, e não muda o repasse do líder nem o que os outros ouvem.
+     * voltar, e não muda o repasse do alfa nem o que os outros ouvem.
      */
     fun setParticipantVolumePercent(nickname: String, percent: Int) {
         settings.participantVolumes.setPercent(nickname, percent)
@@ -199,13 +199,13 @@ class IntercomService : Service() {
         hostRelay?.setMicMuted(id, muted)
     fun setAllWolvesMicMuted(muted: Boolean) = hostRelay?.setAllMicMuted(muted)
 
-    /** Pasta das gravações, só no celular do líder. */
+    /** Pasta das gravações, só no celular do alfa. */
     fun recordingsDirectory(): File {
         val base = getExternalFilesDir(null) ?: filesDir
         return File(base, "gravacoes")
     }
 
-    /** Liga/desliga a gravação. Só o líder grava; todos são avisados. */
+    /** Liga/desliga a gravação. Só o alfa grava; todos são avisados. */
     fun toggleRecording() {
         if (role != Role.LEADER) return
         if (recording) stopRecording(null) else startRecording()
@@ -364,7 +364,7 @@ class IntercomService : Service() {
                 onChanged = { publishSnapshot() },
                 onRemoteAudio = { senderId, sequence, encoded ->
                     lastRemoteAudioAt[senderId] = System.currentTimeMillis()
-                    // Grava mesmo se o líder estiver pausado: o grupo
+                    // Grava mesmo se o alfa estiver pausado: o grupo
                     // continua conversando. Microfone bloqueado não
                     // chega aqui, então não entra na gravação.
                     recorder?.feed(senderId, encoded)
@@ -565,8 +565,8 @@ class IntercomService : Service() {
                 "Matilha aberta • ${snapshot.participants.size} na conversa"
             snapshot.phase == SessionPhase.CONNECTED ->
                 "Conectado • ${snapshot.participants.size} na conversa"
-            snapshot.phase == SessionPhase.WAITING -> "Aguardando o líder aceitar você…"
-            snapshot.phase == SessionPhase.SEARCHING -> "Procurando o líder…"
+            snapshot.phase == SessionPhase.WAITING -> "Aguardando o alfa aceitar você…"
+            snapshot.phase == SessionPhase.SEARCHING -> "Procurando o alfa…"
             snapshot.phase == SessionPhase.REJECTED -> "Fora da matilha"
             else -> "Matilha Intercom"
         }

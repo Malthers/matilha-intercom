@@ -17,6 +17,8 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.text.InputType
@@ -59,6 +61,7 @@ class MainActivity : Activity() {
     private lateinit var settings: Settings
     private var screen: Screen = Screen.HOME
     private var helpReturn: Screen = Screen.HOME
+    private var recordingsReturn: Screen = Screen.LEADER_SETUP
     private var pendingStart: (() -> Unit)? = null
     private var awaitingSessionStart = false
 
@@ -78,6 +81,16 @@ class MainActivity : Activity() {
     private var recordingText: TextView? = null
     private var recordButton: Button? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var playingFile: File? = null
+    private var playbackSeekBar: SeekBar? = null
+    private var playbackTimeText: TextView? = null
+    private var playbackButton: Button? = null
+    private val playbackHandler = Handler(Looper.getMainLooper())
+    private val playbackTick = object : Runnable {
+        override fun run() {
+            updatePlaybackUi()
+            if (mediaPlayer != null) playbackHandler.postDelayed(this, 250)
+        }
     }
 
     // Linhas de participantes reaproveitadas entre atualizações, para o
@@ -205,7 +218,7 @@ class MainActivity : Activity() {
 
         root.addView(
             actionButton(
-                "Sou o líder da matilha",
+                "Sou o alfa da matilha",
                 "Ligo o hotspot e aceito quem entra.",
                 accent = true
             ) {
@@ -215,7 +228,7 @@ class MainActivity : Activity() {
         root.addView(
             actionButton(
                 "Sou um lobo",
-                "Entro no Wi-Fi do líder e aguardo ser aceito.",
+                "Entro no Wi-Fi do alfa e aguardo ser aceito.",
                 accent = false
             ) {
                 if (saveNickname(nicknameField)) showScreen(Screen.WOLF_SETUP)
@@ -284,7 +297,7 @@ class MainActivity : Activity() {
 
     private fun buildLeaderSetup(): LinearLayout {
         val root = column()
-        root.addView(screenHeader("Líder da matilha"))
+        root.addView(screenHeader("Alfa da matilha"))
         root.addView(
             body(
                 "Antes de abrir a matilha, ligue o hotspot do seu celular:\n\n" +
@@ -299,6 +312,10 @@ class MainActivity : Activity() {
         )
         root.addView(bigButton("Abrir configurações do hotspot", accent = false) {
             openHotspotSettings()
+        })
+        root.addView(bigButton("Gravações", accent = false) {
+            recordingsReturn = Screen.LEADER_SETUP
+            showScreen(Screen.RECORDINGS)
         })
         root.addView(bigButton("Abrir a matilha", accent = true) {
             withPermissions {
@@ -319,18 +336,18 @@ class MainActivity : Activity() {
         root.addView(screenHeader("Entrar como lobo"))
         root.addView(
             body(
-                "1. Entre no Wi-Fi do hotspot do líder (peça o nome e a senha a ele).\n" +
+                "1. Entre no Wi-Fi do hotspot do alfa (peça o nome e a senha a ele).\n" +
                     "2. Se o Android avisar que a rede está sem internet, escolha " +
                     "manter conectado.\n" +
                     "3. Desligue \"alternar para dados móveis\" / \"Wi-Fi adaptável\" " +
                     "nas configurações de Wi-Fi, se o seu celular tiver isso.\n" +
-                    "4. Toque em \"Entrar na matilha\" e aguarde o líder aceitar você."
+                    "4. Toque em \"Entrar na matilha\" e aguarde o alfa aceitar você."
             )
         )
         root.addView(bigButton("Abrir configurações de Wi-Fi", accent = false) {
             runCatching { startActivity(Intent(AndroidSettings.ACTION_WIFI_SETTINGS)) }
         })
-        root.addView(label("IP do líder (só se a busca automática falhar)"))
+        root.addView(label("IP do alfa (só se a busca automática falhar)"))
         val ipField = textField("Ex.: 192.168.43.1", settings.manualLeaderIp).apply {
             inputType = InputType.TYPE_CLASS_TEXT
         }
@@ -369,15 +386,12 @@ class MainActivity : Activity() {
         recordingText?.setTextColor(COLOR_ACCENT)
         root.addView(recordingText)
         if (snapshot.role == Role.LEADER) {
-            // Só o líder grava. Nos lobos este botão não existe.
+            // Só o alfa grava. Nos lobos este botão não existe.
             val recButton = bigButton("● Gravar conversa", accent = false) {
                 IntercomService.instance?.toggleRecording()
             }
             recordButton = recButton
             root.addView(recButton)
-            root.addView(bigButton("Gravações", accent = false) {
-                showScreen(Screen.RECORDINGS)
-            })
             root.addView(
                 small(
                     "Ao gravar, todos veem o aviso e ouvem um bipe. A gravação " +
@@ -491,7 +505,7 @@ class MainActivity : Activity() {
         return root
     }
 
-    /** Gravações salvas neste celular. Só aparece para o líder. */
+    /** Gravações salvas neste celular. Só aparece para o alfa. */
     private fun buildRecordings(): LinearLayout {
         val root = column()
         root.addView(screenHeader("Gravações"))
@@ -521,10 +535,37 @@ class MainActivity : Activity() {
                             "$duration · ${"%.1f".format(sizeMb)} MB"
                     )
                 )
+                val totalSeconds = seconds.coerceAtLeast(1)
+                val timeText = small("0:00 / $duration")
+                addView(timeText)
+                val progress = SeekBar(this@MainActivity).apply {
+                    max = totalSeconds.toInt()
+                    this.progress = 0
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(
+                            seekBar: SeekBar?, value: Int, fromUser: Boolean
+                        ) {
+                            if (fromUser && playingFile == file) {
+                                runCatching { mediaPlayer?.seekTo(value * 1000) }
+                                timeText.text =
+                                    "${formatClock(value.toLong())} / $duration"
+                            }
+                        }
+                        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                    })
+                }
+                addView(progress)
                 val buttons = row()
-                buttons.addView(smallButton("Tocar", accent = true) {
-                    playRecording(file)
-                })
+                val playButton = smallButton("▶ Tocar", accent = true) {}
+                playButton.setOnClickListener {
+                    togglePlayback(file, progress, timeText, playButton, duration)
+                }
+                buttons.addView(playButton)
                 buttons.addView(smallButton("Compartilhar", accent = false) {
                     shareRecording(file)
                 })
@@ -538,30 +579,84 @@ class MainActivity : Activity() {
         }
         root.addView(bigButton("Voltar", accent = true) {
             stopPlayback()
-            showScreen(Screen.SESSION)
+            showScreen(recordingsReturn)
         })
         return root
     }
 
-    private fun playRecording(file: File) {
+    private fun formatClock(totalSeconds: Long): String =
+        "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+
+    private fun togglePlayback(
+        file: File,
+        progress: SeekBar,
+        timeText: TextView,
+        playButton: Button,
+        duration: String
+    ) {
+        val player = mediaPlayer
+        if (player != null && playingFile == file) {
+            if (player.isPlaying) {
+                player.pause()
+                playButton.text = "▶ Continuar"
+            } else {
+                player.start()
+                playButton.text = "⏸ Pausar"
+            }
+            updatePlaybackUi()
+            return
+        }
         stopPlayback()
         runCatching {
             mediaPlayer = MediaPlayer().apply {
                 setDataSource(file.absolutePath)
-                setOnCompletionListener { stopPlayback() }
+                setOnCompletionListener {
+                    stopPlayback()
+                    progress.progress = 0
+                    timeText.text = "0:00 / $duration"
+                    playButton.text = "▶ Tocar"
+                }
                 prepare()
                 start()
             }
+            playingFile = file
+            playbackSeekBar = progress
+            playbackTimeText = timeText
+            playbackButton = playButton
+            playButton.text = "⏸ Pausar"
+            playbackHandler.removeCallbacks(playbackTick)
+            playbackHandler.post(playbackTick)
         }.onFailure {
             Toast.makeText(this, "Não consegui tocar esta gravação.", Toast.LENGTH_SHORT)
                 .show()
         }
     }
 
+    private fun updatePlaybackUi() {
+        val player = mediaPlayer ?: return
+        val seekBar = playbackSeekBar ?: return
+        val timeText = playbackTimeText ?: return
+        runCatching {
+            val currentSeconds = player.currentPosition / 1000L
+            val totalSeconds = (player.duration / 1000L).coerceAtLeast(1)
+            seekBar.max = totalSeconds.toInt()
+            seekBar.progress = currentSeconds.toInt()
+            timeText.text =
+                "${formatClock(currentSeconds)} / ${formatClock(totalSeconds)}" +
+                    if (player.isPlaying) "  ● tocando" else "  ⏸ pausado"
+        }
+    }
+
     private fun stopPlayback() {
+        playbackHandler.removeCallbacks(playbackTick)
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
+        playingFile = null
+        playbackButton?.text = "▶ Tocar"
+        playbackSeekBar = null
+        playbackTimeText = null
+        playbackButton = null
     }
 
     private fun shareRecording(file: File) {
@@ -596,8 +691,8 @@ class MainActivity : Activity() {
             SessionPhase.LEADER_OPEN ->
                 "Matilha aberta. Aceite os lobos que pedirem para entrar."
             SessionPhase.SEARCHING ->
-                "Procurando o líder… confira se você está no Wi-Fi do hotspot dele."
-            SessionPhase.WAITING -> "Aguardando o líder aceitar você…"
+                "Procurando o alfa… confira se você está no Wi-Fi do hotspot dele."
+            SessionPhase.WAITING -> "Aguardando o alfa aceitar você…"
             SessionPhase.CONNECTED -> "Conectado. Pode conversar!"
             SessionPhase.REJECTED -> "Você está fora da matilha."
             SessionPhase.IDLE -> ""
@@ -609,7 +704,7 @@ class MainActivity : Activity() {
         val selfMuted = snapshot.participants.firstOrNull { it.isSelf }?.micMuted == true
         selfSpeakingText?.text = when {
             selfMuted ->
-                "Seu microfone foi bloqueado pelo líder. Você só escuta."
+                "Seu microfone foi bloqueado pelo alfa. Você só escuta."
             snapshot.talkMode == TalkMode.PAUSED -> "Pausado: você não fala nem escuta."
             snapshot.selfSpeaking -> "● Você está falando"
             else -> ""
@@ -680,7 +775,7 @@ class MainActivity : Activity() {
 
     private fun participantTitle(participant: ParticipantUi): String {
         val tags = buildString {
-            if (participant.isLeader) append(" · líder")
+            if (participant.isLeader) append(" · alfa")
             if (participant.isSelf) append(" (você)")
             if (participant.micMuted) append(" · microfone bloqueado")
             if (!participant.connected) append(" — fora do alcance")
@@ -1200,15 +1295,15 @@ class MainActivity : Activity() {
         val HELP_TEXT = """
             COMO FUNCIONA
 
-            Um celular é o líder da matilha: ele liga o hotspot Wi-Fi e os
+            Um celular é o alfa da matilha: ele liga o hotspot Wi-Fi e os
             outros (os lobos) entram nessa rede. A voz anda só entre os
             celulares, sem internet, sem chip e sem conta. Sem limite de
-            pessoas no aplicativo: entra quantos o hotspot do líder
+            pessoas no aplicativo: entra quantos o hotspot do alfa
             aguentar. Quem fala nunca ouve a própria voz de volta.
 
             QUEM FALA É O LÍDER QUEM DECIDE
 
-            Na tela da conversa, o líder pode bloquear o microfone de
+            Na tela da conversa, o alfa pode bloquear o microfone de
             qualquer lobo: a pessoa continua na matilha só escutando.
             Dá para deixar só algumas pessoas falando, bloquear todo
             mundo com "Só eu falo" ou liberar todos de uma vez.
@@ -1222,16 +1317,16 @@ class MainActivity : Activity() {
             4. Desligue o desligamento automático do hotspot.
             5. Ligue o hotspot. Se o aparelho pedir dados móveis ligados,
                ligue: o aplicativo não usa internet.
-            6. Abra o Matilha Intercom, toque em "Sou o líder da matilha"
+            6. Abra o Matilha Intercom, toque em "Sou o alfa da matilha"
                e depois em "Abrir a matilha". Aceite os lobos pelo apelido.
 
             LOBO: ENTRANDO
 
-            1. Entre no Wi-Fi do hotspot do líder uma vez; o Android lembra
+            1. Entre no Wi-Fi do hotspot do alfa uma vez; o Android lembra
                a rede e reconecta sozinho depois.
             2. Se aparecer "sem internet", escolha manter conectado.
             3. Desligue "alternar para dados móveis" / "Wi-Fi adaptável".
-            4. Toque em "Sou um lobo" e aguarde o líder aceitar você.
+            4. Toque em "Sou um lobo" e aguarde o alfa aceitar você.
                Depois de aceito uma vez, se você cair do alcance e voltar,
                entra de novo sozinho, sem nova aprovação.
 
@@ -1239,7 +1334,7 @@ class MainActivity : Activity() {
 
             O alcance é o do Wi-Fi de um celular: algumas dezenas de metros,
             menos com obstáculos, corpo e celular no bolso. Quem ficar longe
-            desconecta e volta sozinho quando se aproximar. O líder anda
+            desconecta e volta sozinho quando se aproximar. O alfa anda
             melhor no meio do grupo, e o celular dele é o que mais gasta
             bateria: saia com ela cheia.
 
@@ -1264,10 +1359,10 @@ class MainActivity : Activity() {
 
             GRAVAÇÃO (SÓ O LÍDER)
 
-            Só o líder pode gravar a conversa, pelo botão na tela dele.
+            Só o alfa pode gravar a conversa, pelo botão na tela dele.
             Ao gravar, todos veem "GRAVANDO" e ouvem um bipe; quem entrar
             durante a gravação também fica sabendo. A gravação fica só no
-            celular do líder, nada vai para servidor. Combine com o grupo
+            celular do alfa, nada vai para servidor. Combine com o grupo
             antes de gravar e confira a legislação local. Desinstalar o
             aplicativo apaga as gravações.
 
@@ -1288,9 +1383,9 @@ class MainActivity : Activity() {
             PRIVACIDADE
 
             Nada é gravado, não há conta nem servidor. A senha do hotspot e
-            a aprovação do líder são a barreira de entrada. A conversa não é
+            a aprovação do alfa são a barreira de entrada. A conversa não é
             criptografada nesta versão: quem estiver na rede do hotspot e
-            for aceito pelo líder participa.
+            for aceito pelo alfa participa.
         """.trimIndent()
     }
 }
