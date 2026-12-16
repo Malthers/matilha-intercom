@@ -206,7 +206,14 @@ class MainActivity : Activity() {
         footer.addView(footerButton("♥  Apoie", accent = true) { showSupport() })
         root.addView(footer)
         root.addView(
-            small("Gratuito e open source · sem limite de pessoas\n© 2026 Malthers").apply {
+            small(
+                "Gratuito e open source · " +
+                    if (BuildConfig.MAX_PARTICIPANTS > 0) {
+                        "edição limitada a ${BuildConfig.MAX_PARTICIPANTS} pessoas"
+                    } else {
+                        "edição sem limite de pessoas"
+                    } + "\n© 2026 Malthers"
+            ).apply {
                 gravity = Gravity.CENTER
             }
         )
@@ -449,7 +456,10 @@ class MainActivity : Activity() {
             SessionPhase.REJECTED -> "Você está fora da matilha."
             SessionPhase.IDLE -> ""
         }
-        deviceText?.text = "Áudio: ${snapshot.audioDeviceName}"
+        deviceText?.text = "Áudio: ${snapshot.audioDeviceName}" +
+            if (snapshot.role == Role.LEADER && snapshot.participants.size > 10) {
+                "\nMuitos celulares conectados: o hotspot pode não aguentar."
+            } else ""
         val selfMuted = snapshot.participants.firstOrNull { it.isSelf }?.micMuted == true
         selfSpeakingText?.text = when {
             selfMuted ->

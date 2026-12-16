@@ -6,6 +6,24 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 2.0.0 e 2.5.0 — 16/12/2026
+
+- **Duas edições do mesmo código**: edição normal **2.0.0**, limitada a
+  **6 pessoas** (o líder conta como 1), e edição **2.5.0 sem limite**,
+  para quantos o hotspot do líder aguentar. A tela inicial mostra qual
+  edição é, e um lobo de uma edição entra na matilha de líder da outra.
+- Na edição sem limite, com mais de 10 celulares conectados o líder vê
+  um aviso de que o hotspot pode não aguentar, sem bloquear ninguém.
+- Inclui a correção da música das versões 1.0.1/1.5.1.
+
+## 1.0.1 e 1.5.1 — 16/12/2026
+
+- **Correção da música**: no modo "Pausar quando alguém fala", alguns
+  aplicativos de mídia pausavam e não retomavam sozinhos depois da
+  conversa. Agora o Matilha lembra se a música estava tocando e manda
+  o play de volta quando a voz para. Só retoma o que ele mesmo pausou.
+- 1.0.1 é a edição normal (limite de 6 pessoas) e 1.5.1 a sem limite.
+
 ## 1.5.0 — 15/12/2026
 
 - **Sem limite de participantes**: saiu o teto de 6 pessoas. Entra

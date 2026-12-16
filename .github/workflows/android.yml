@@ -22,10 +22,12 @@ jobs:
           java-version: "17"
 
       - name: Testes unitários e APK debug
-        run: ./gradlew testDebugUnitTest assembleDebug
+        run: ./gradlew testLimite6DebugUnitTest testSemlimiteDebugUnitTest assembleLimite6Debug assembleSemlimiteDebug
 
       - name: Publicar APK como artifact
         uses: actions/upload-artifact@v4
         with:
           name: matilha-intercom-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/limite6/debug/app-limite6-debug.apk
+            app/build/outputs/apk/semlimite/debug/app-semlimite-debug.apk

@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import app.matilha.intercom.data.MusicOption
 
 /**
@@ -18,6 +19,12 @@ import app.matilha.intercom.data.MusicOption
  * (ducking) ou pausa, conforme a opção; quando a voz para por ~1 s,
  * devolve o foco e a música volta. A espera evita picotar a música
  * a cada palavra.
+ *
+ * Correção (teste em aparelho real): alguns apps de mídia pausam ao
+ * perder o foco, mas não retomam sozinhos ao recebê-lo de volta. Por
+ * isso, no modo Pausar, guardamos se havia música tocando antes da
+ * voz e, ao devolver o foco, enviamos um comando de "play" se a
+ * música continuar parada. Só retomamos o que nós pausamos.
  */
 class FocusManager(context: Context) {
 
@@ -30,6 +37,7 @@ class FocusManager(context: Context) {
 
     private var focusRequest: AudioFocusRequest? = null
     private var holdingFocus = false
+    private var musicWasPlayingBeforePause = false
     private val abandonRunnable = Runnable { abandon() }
 
     /** Chamado a cada quadro de voz recebido. */
@@ -46,6 +54,9 @@ class FocusManager(context: Context) {
     }
 
     private fun request() {
+        if (musicOption == MusicOption.PAUSE) {
+            musicWasPlayingBeforePause = audioManager.isMusicActive
+        }
         val gain = when (musicOption) {
             MusicOption.DUCK -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
             MusicOption.PAUSE -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
@@ -69,12 +80,17 @@ class FocusManager(context: Context) {
                 null, AudioManager.STREAM_VOICE_CALL, gain
             )
         }
-        holdingFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        // Mesmo se o foco for negado/atrasado, o pedido pode ter pausado a
+        // música; tratamos como segurando para sempre devolver e retomar.
+        holdingFocus = true
     }
 
     private fun abandon() {
         if (!holdingFocus) return
         holdingFocus = false
+        // A bandeira só é ligada no modo Pausar, na hora do pedido.
+        val shouldResumeMusic = musicWasPlayingBeforePause
+        musicWasPlayingBeforePause = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
             focusRequest = null
@@ -82,9 +98,26 @@ class FocusManager(context: Context) {
             @Suppress("DEPRECATION")
             audioManager.abandonAudioFocus(null)
         }
+        if (shouldResumeMusic) {
+            // Dá um instante para o app de mídia retomar sozinho; se não
+            // retomar, manda o play explicitamente.
+            handler.postDelayed({
+                if (!audioManager.isMusicActive) {
+                    dispatchMediaPlay()
+                }
+            }, RESUME_CHECK_DELAY_MS)
+        }
+    }
+
+    private fun dispatchMediaPlay() {
+        val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)
+        val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY)
+        runCatching { audioManager.dispatchMediaKeyEvent(down) }
+        runCatching { audioManager.dispatchMediaKeyEvent(up) }
     }
 
     private companion object {
         const val SILENCE_BEFORE_RELEASE_MS = 1_000L
+        const val RESUME_CHECK_DELAY_MS = 350L
     }
 }

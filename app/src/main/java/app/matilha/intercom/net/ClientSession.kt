@@ -208,7 +208,7 @@ class ClientSession(
                     val reason = packet.payloadText().trim()
                     val message = when (reason) {
                         Protocol.REASON_FULL ->
-                            "A matilha está cheia no limite do hotspot do líder. Tente de novo mais tarde."
+                            "Matilha cheia: limite de pessoas desta edição. Tente de novo mais tarde."
                         Protocol.REASON_REMOVED ->
                             "O líder removeu você desta matilha."
                         else -> "O líder não aceitou sua entrada desta vez."

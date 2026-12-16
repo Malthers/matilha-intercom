@@ -4,6 +4,7 @@
 
 package app.matilha.intercom.net
 
+import app.matilha.intercom.BuildConfig
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -25,7 +26,15 @@ class HostRelay(
     private val onChanged: () -> Unit,
     private val onRemoteAudio: (senderId: Int, sequence: Int, encoded: ByteArray) -> Unit
 ) {
-    val room = WaitingRoom()
+    // Único ponto onde o limite da edição é aplicado: 6 na edição normal,
+    // sem limite (teto técnico do protocolo) na edição sem limite.
+    val room = WaitingRoom(
+        maxClients = if (BuildConfig.MAX_PARTICIPANTS > 0) {
+            BuildConfig.MAX_PARTICIPANTS - 1
+        } else {
+            Protocol.MAX_PARTICIPANTS - 1
+        }
+    )
 
     private val running = AtomicBoolean(false)
     private var socket: DatagramSocket? = null
