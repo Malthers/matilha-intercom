@@ -6,6 +6,14 @@ Licensed under the MIT License. See the LICENSE file.
 
 # Mudanças
 
+## 3.0.2 e 3.5.2 — 16/12/2026
+
+- **Aviso de alcance**: quando alguém sai do alcance, dois bipes graves
+  e aviso na tela com o nome; quando volta, dois bipes agudos e aviso
+  de retorno. Vale para o alfa e para os lobos.
+- Logo dentro do aplicativo **sem fundo**, recortada com transparência
+  de verdade.
+
 ## 3.0.1 e 3.5.1 — 16/12/2026
 
 - Bateria e sinal dos participantes com **indicadores desenhados no

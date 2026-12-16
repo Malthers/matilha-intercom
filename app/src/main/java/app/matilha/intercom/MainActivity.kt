@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private var musicButtons = HashMap<MusicOption, Button>()
     private var pushToTalkButton: Button? = null
     private var recordingText: TextView? = null
+    private var alertText: TextView? = null
     private var recordButton: Button? = null
     private var sessionTab: Int = 0
     private var conversaContainer: LinearLayout? = null
@@ -428,6 +429,11 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         root.addView(recordingText)
+        alertText = chip("", COLOR_WARN).apply {
+            setTextColor(COLOR_WARN)
+            visibility = View.GONE
+        }
+        root.addView(alertText)
 
         // Aba Conversa: o que se usa durante o passeio.
         val conversa = column(compact = true)
@@ -911,6 +917,9 @@ class MainActivity : Activity() {
             if (statusText?.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         recordingText?.visibility =
             if (snapshot.recording) View.VISIBLE else View.GONE
+        alertText?.text = snapshot.alertMessage?.let { "●  $it" } ?: ""
+        alertText?.visibility =
+            if (snapshot.alertMessage.isNullOrEmpty()) View.GONE else View.VISIBLE
         recordButton?.text = if (snapshot.recording) "■ Parar" else "● Gravar"
         recordButton?.setTextColor(
             if (snapshot.recording) COLOR_DANGER else COLOR_TEXT

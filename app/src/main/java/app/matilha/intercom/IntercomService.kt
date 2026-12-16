@@ -56,6 +56,8 @@ class IntercomService : Service() {
     private var clientSession: ClientSession? = null
     private var recorder: ConversationRecorder? = null
     @Volatile private var recording: Boolean = false
+    @Volatile private var alertMessage: String? = null
+    @Volatile private var alertUntilMs: Long = 0
 
     private var role: Role = Role.WOLF
     private var phase: SessionPhase = SessionPhase.IDLE
@@ -300,6 +302,47 @@ class IntercomService : Service() {
         }
     }
 
+    /** Dois bipes: graves descendo = saiu do alcance; agudos subindo = voltou. */
+    private fun playRangeAlert(left: Boolean) {
+        thread(name = "matilha-range-alert", isDaemon = true) {
+            val frequencies = if (left) listOf(660.0, 440.0) else listOf(660.0, 990.0)
+            for (frequency in frequencies) {
+                runCatching {
+                    val sampleRate = 16_000
+                    val durationMs = 160
+                    val count = sampleRate * durationMs / 1000
+                    val samples = ShortArray(count) { i ->
+                        val envelope = 1.0 - i.toDouble() / count
+                        (sin(2 * PI * frequency * i / sampleRate) * 9000 * envelope)
+                            .toInt().toShort()
+                    }
+                    val track = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setSampleRate(sampleRate)
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setBufferSizeInBytes(count * 2)
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .build()
+                    track.write(samples, 0, count)
+                    track.play()
+                    Thread.sleep(durationMs + 80L)
+                    track.stop()
+                    track.release()
+                }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- sessão
 
     private fun startSession(newRole: Role, nickname: String, manualIp: String?) {
@@ -509,6 +552,20 @@ class IntercomService : Service() {
             pending = emptyList()
         }
 
+        // Aviso de alcance: quem some ou volta gera bipe e aviso na tela.
+        val previous = lastParticipants.associateBy { it.id }
+        for (participant in participants) {
+            val before = previous[participant.id] ?: continue
+            if (before.connected && !participant.connected && !participant.isSelf) {
+                alertMessage = "${participant.nickname} saiu do alcance"
+                alertUntilMs = now + 8_000
+                playRangeAlert(left = true)
+            } else if (!before.connected && participant.connected && !participant.isSelf) {
+                alertMessage = "${participant.nickname} voltou para a matilha"
+                alertUntilMs = now + 8_000
+                playRangeAlert(left = false)
+            }
+        }
         // Quem (re)entra já recebe o volume guardado pelo apelido.
         lastParticipants = participants
         syncSenderGains(participants)
@@ -523,7 +580,8 @@ class IntercomService : Service() {
             selfSpeaking = selfSpeaking,
             audioDeviceName = audioRouting.currentDeviceName,
             talkMode = audioEngine?.talkMode ?: settings.talkMode,
-            recording = recording
+            recording = recording,
+            alertMessage = if (now < alertUntilMs) alertMessage else null
         )
         SessionBus.update(snapshot)
         updateNotification(snapshot, forceNotification)

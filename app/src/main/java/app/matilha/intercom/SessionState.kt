@@ -47,7 +47,9 @@ data class SessionSnapshot(
     val audioDeviceName: String = "",
     val talkMode: TalkMode = TalkMode.OPEN,
     /** O líder está gravando a conversa (todos veem). */
-    val recording: Boolean = false
+    val recording: Boolean = false,
+    /** Aviso temporário, ex.: alguém saiu/voltou do alcance. */
+    val alertMessage: String? = null
 )
 
 /** Estado da sessão compartilhado entre o serviço e a tela. */
