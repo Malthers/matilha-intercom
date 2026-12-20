@@ -28,9 +28,8 @@ a garupa e com os amigos no rolê sem depender de sinal de celular.
 
 Baixe o APK na página de **Releases** deste repositório e instale no
 Android 8.0 ou mais novo (é preciso permitir a instalação de aplicativos
-de fora da Play Store). Versões atuais: **v2.0.3** (edição normal, limite de 6 pessoas) e
-**v2.5.3** (edição sem limite). Correções da linha anterior: v1.0.1 e
-v1.5.1.
+de fora da Play Store). Versões atuais: **v3.0.3** (edição normal, limite de 6 pessoas) e
+**v3.5.3** (edição sem limite).
 
 ## Novidades desta versão
 
@@ -118,8 +117,12 @@ hardware dedicado ainda alcança mais.
 
 ### Funciona no iPhone?
 
-Ainda não. O foco é Android, que permite esse uso do hotspot com menos
-restrições. Uma versão para iPhone é uma possibilidade futura.
+Como **lobo**, sim: existe o **Matilha Lobo para iPhone** (Flutter, pasta
+`ios-lobo/`), que entra no hotspot de um alfa Android v3.0.3 ou v3.5.3 e
+conversa com a matilha. Ele não é alfa e não liga hotspot. Não está na
+App Store: o IPA não assinado fica nas Releases e a instalação é via
+SideStore/AltStore com Apple ID gratuito (renovar a cada 7 dias) — veja
+`ios-lobo/INSTALAR.md`. O alfa continua sendo um Android.
 
 ### Quantas pessoas podem conversar ao mesmo tempo?
 

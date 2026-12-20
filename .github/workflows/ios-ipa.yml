@@ -1,0 +1,53 @@
+# Matilha Intercom — Lobo iPhone.
+# © 2026 Malthers — MIT.
+#
+# Gera um IPA NÃO assinado em runner macOS e guarda como artefato,
+# para instalar via SideStore/AltStore com Apple ID gratuito
+# (reassinatura a cada 7 dias). Não publica nada na App Store.
+#
+
+name: iOS IPA (não assinado)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios-lobo/**"
+      - ".github/workflows/ios-ipa.yml"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios-lobo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Dependências
+        run: flutter pub get
+
+      - name: Testes
+        run: flutter test
+
+      - name: Build iOS sem assinatura
+        run: flutter build ios --release --no-codesign
+
+      - name: Empacotar IPA não assinado
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -r matilha-lobo-ios.ipa Payload
+          ls -lh matilha-lobo-ios.ipa
+
+      - name: Guardar artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: matilha-lobo-ios-ipa
+          path: ios-lobo/matilha-lobo-ios.ipa
+          if-no-files-found: error
